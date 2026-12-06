@@ -65,11 +65,15 @@ def bewerte(modell_name, merkmale, info, folds, seed=config.SEED):
         fenster_vorhersage = modell.classes_[p.argmax(axis=1)]
         clip_wahr = info.iloc[test].groupby("clip_id").person.first()
         clip_vorhersage = clip_entscheidung(p, info.clip_id.iloc[test], modell.classes_)[clip_wahr.index]
+        # Macro-F1 über die Personen, die in diesem Fold getestet werden (nicht jede Person hat
+        # in jedem Fold eine Teststrecke)
+        personen = np.unique(clip_wahr)
 
         ergebnis.append({
             "fold": fold,
-            "f1_fenster": f1_score(fenster_wahr, fenster_vorhersage, average="macro", zero_division=0),
-            "f1_clip": f1_score(clip_wahr, clip_vorhersage, average="macro", zero_division=0),
+            "f1_fenster": f1_score(fenster_wahr, fenster_vorhersage, labels=personen, average="macro",
+                                   zero_division=0),
+            "f1_clip": f1_score(clip_wahr, clip_vorhersage, labels=personen, average="macro", zero_division=0),
             "acc_clip": accuracy_score(clip_wahr, clip_vorhersage),
         })
         vorhersagen.append(pd.DataFrame({"fold": fold, "clip_id": clip_wahr.index,

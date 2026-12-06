@@ -1,216 +1,143 @@
-"""Pipeline-Schritte 1 und 2: Dateien finden, lesen, prüfen und synchronisieren."""
+"""Pipeline-Schritte 1 und 2: Sessions finden, Sensordaten lesen, Aktivitäten ausschneiden.
+
+Aufbau des Kurs-Datensatzes (ein Ordner pro Session):
+
+    20261117_P03_S03_SC01/                        Datum, Person, Session, Szenario
+        20261117_P03_S03_SC01_labels.csv          wann welche Aktivität war
+        20261117_P03_S03_SC01_left_wrist_acc.csv  epoch_ms, acc_x_g, acc_y_g, acc_z_g
+        20261117_P03_S03_SC01_left_wrist_gyro.csv epoch_ms, gyro_x_dps, gyro_y_dps, gyro_z_dps
+        ... dasselbe für right_wrist, torso, right_thigh
+"""
 import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.signal import butter, filtfilt
 
 import config
 
-# Namenskonvention des Kurs-Repos (docs/naming_convention.md), Beispiel:
-# 20261117_P03_HAR-walking_T01_ax6-wrist-right_imu_proc.csv
-DATEINAME = re.compile(
-    r"(?P<datum>\d{8})_(?P<person>P\d+)_(?P<typ>HAR|EVT)-(?P<aktivitaet>[a-z0-9-]+)_(?P<trial>T\d+)"
-    r"_(?P<geraet>[a-z0-9]+)-(?P<position>[a-z0-9-]+)_(?P<kanal>acc|gyr|imu)_(?P<stufe>raw|proc)"
-    r"\.csv(\.gz)?"
-)
+SESSION = re.compile(r"(?P<datum>\d{8})_(?P<person>P\d{2})_(?P<session>S\d{2})_(?P<szenario>SC\d{2})")
+SPALTEN = {"acc": ["acc_x_g", "acc_y_g", "acc_z_g"],            # Beschleunigung in g
+           "gyro": ["gyro_x_dps", "gyro_y_dps", "gyro_z_dps"]}  # Drehrate in Grad pro Sekunde
+ZEITZONE = "Europe/Berlin"   # die Uhrzeiten in den Label-Dateien sind deutsche Ortszeit
 
 
-def finde_dateien(ordner, stufe=config.STUFE):
-    """Sucht alle Sensordateien im Ordner und liest Person, Aktivität usw. aus dem Dateinamen.
-
-    Rückgabe: Tabelle mit einer Zeile pro Datei (nur HAR-Trials der gewünschten Stufe).
-    """
+def finde_sessions(ordner):
+    """Sucht alle Session-Ordner. Rückgabe: Tabelle mit einer Zeile pro Session."""
     zeilen = []
-    for pfad in sorted(Path(ordner).rglob("*.csv*")):
-        treffer = DATEINAME.fullmatch(pfad.name)
-        if treffer:                                   # Dateien mit anderem Namen ignorieren
-            zeilen.append({**treffer.groupdict(), "pfad": str(pfad)})
-    dateien = pd.DataFrame(zeilen)
-    if dateien.empty:
-        raise FileNotFoundError(f"Keine Dateien nach der Namenskonvention in '{ordner}' gefunden.")
-    dateien = dateien[(dateien.typ == "HAR") & (dateien.stufe == stufe)].copy()
-    dateien["sensor"] = dateien.geraet + "-" + dateien.position          # z. B. ax6-wrist-right
-    dateien["trial_id"] = (dateien.datum + "_" + dateien.person + "_HAR-" + dateien.aktivitaet
-                           + "_" + dateien.trial)
-    return dateien.reset_index(drop=True)
+    for pfad in sorted(Path(ordner).iterdir()):
+        treffer = SESSION.fullmatch(pfad.name)
+        if pfad.is_dir() and treffer:                 # andere Ordner und Dateien ignorieren
+            zeilen.append({"id": pfad.name, **treffer.groupdict(), "pfad": pfad})
+    if not zeilen:
+        raise FileNotFoundError(f"Keine Session-Ordner wie 20261117_P03_S03_SC01 in '{ordner}' gefunden.")
+    return pd.DataFrame(zeilen)
 
 
-def lies_datei(pfad, kanal):
-    """Liest eine Sensordatei.
+def lies_sensor(session_ordner, position, art):
+    """Liest eine Sensordatei, z. B. position="left_wrist", art="acc".
 
-    Rückgabe: Tabelle mit der Spalte zeit (Sekunden) und den Messwerten acc_x ... gyr_z
-    (Beschleunigung in g, Drehrate in Grad pro Sekunde).
+    Rückgabe: Tabelle mit der Spalte zeit (Unix-Sekunden) und drei Messwert-Spalten,
+    die nach dem Sensor benannt sind, z. B. left_wrist_acc_x, left_wrist_acc_y, left_wrist_acc_z.
     """
-    roh = pd.read_csv(pfad)
-    werte = pd.DataFrame({"zeit": _zeit_in_sekunden(roh[_finde_zeitspalte(roh.columns)])})
-    arten = ["acc", "gyr"] if kanal == "imu" else [kanal]   # imu-Dateien enthalten beides
-    for art in arten:
-        for achse in "xyz":
-            spalte = _finde_achse(roh.columns, art, achse, nur_eine_art=(kanal != "imu"))
-            if spalte is None:
-                raise ValueError(f"{Path(pfad).name}: keine Spalte für {art}_{achse}. "
-                                 f"Vorhandene Spalten: {list(roh.columns)}")
-            werte[f"{art}_{achse}"] = pd.to_numeric(roh[spalte], errors="coerce")
-
-    # Einheit prüfen: Ein Beschleunigungssensor misst immer auch die Schwerkraft, der Betrag
-    # liegt also im Mittel bei etwa 1 g. Liegt er bei etwa 9,81, sind die Werte in m/s².
-    if "acc_x" in werte:
-        betrag = np.linalg.norm(werte[["acc_x", "acc_y", "acc_z"]], axis=1)
-        if np.nanmedian(betrag) > 5:
-            print(f"  Hinweis: {Path(pfad).name} ist in m/s² und wird in g umgerechnet")
-            werte[["acc_x", "acc_y", "acc_z"]] /= 9.81
-
-    # Zeilen ohne Werte entfernen, nach Zeit sortieren, doppelte Zeitstempel entfernen
+    roh = pd.read_csv(Path(session_ordner) / f"{Path(session_ordner).name}_{position}_{art}.csv")
+    werte = pd.DataFrame({"zeit": roh.epoch_ms / 1000})          # Millisekunden -> Sekunden
+    for spalte, achse in zip(SPALTEN[art], "xyz"):
+        werte[f"{position}_{art}_{achse}"] = roh[spalte]
     return werte.dropna().sort_values("zeit").drop_duplicates("zeit").reset_index(drop=True)
 
 
-def _finde_zeitspalte(spalten):
-    # Absolute Zeitstempel bevorzugen: nur damit lassen sich mehrere Sensoren synchronisieren.
-    # "elapsed" (Sekunden seit Start der Datei) ist nur die letzte Wahl.
-    for stichwort in ["epoc", "unix", "timestamp", "time", "zeit", "elapsed"]:
-        for spalte in spalten:
-            if stichwort in spalte.lower():
-                return spalte
-    raise ValueError(f"Keine Zeitspalte gefunden. Vorhandene Spalten: {list(spalten)}")
+def lies_labels(session_ordner):
+    """Liest die Label-Datei und gibt nur die Aktivitäten zurück (keine Events wie sync_flip).
 
-
-def _zeit_in_sekunden(spalte):
-    if not pd.api.types.is_numeric_dtype(spalte):      # Text wie "2026-11-17 10:00:00.010"
-        zeit = pd.to_datetime(spalte, utc=True)
-        return (zeit - pd.Timestamp(0, tz="UTC")).dt.total_seconds().to_numpy()
-    t = spalte.to_numpy(dtype=float)
-    abstand = np.median(np.diff(t))                    # typischer Abstand zweier Messungen
-    if abstand < 0.5:
-        return t                                       # schon Sekunden (z. B. 0.01)
-    if abstand < 500:
-        return t / 1e3                                 # Millisekunden (z. B. 10)
-    if abstand < 5e5:
-        return t / 1e6                                 # Mikrosekunden
-    return t / 1e9                                     # Nanosekunden
-
-
-def _finde_achse(spalten, art, achse, nur_eine_art):
-    """Sucht die Spalte z. B. für art="acc", achse="x".
-
-    Erkennt u. a. acc_x, accel_x, ax, "acc_x (g)" und bei Dateien mit nur einer Sensorart
-    (z. B. Mbient-Export, getrennt in acc und gyr) auch "x-axis (g)".
+    Dazu kommen drei Spalten:
+      beginn_unix, ende_unix  Beginn und Ende als Unix-Sekunden, damit wir die Sensordaten
+                              (epoch_ms) an genau dieser Stelle ausschneiden können
+      segment_nr              die wievielte Strecke dieser Aktivität in der Session (1, 2, 3 ...)
     """
-    for spalte in spalten:
-        name = re.sub(r"\(.*?\)|[^a-z]", "", spalte.lower())   # "acc_x (g)" -> "accx"
-        if name in (art + achse, art[0] + achse) or (name.startswith(art) and name.endswith(achse)):
-            return spalte
-        if nur_eine_art and name in (achse, achse + "axis"):
-            return spalte
-    return None
+    labels = pd.read_csv(Path(session_ordner) / f"{Path(session_ordner).name}_labels.csv")
+    akt = labels[labels.type == "activity"].sort_values("start_s").copy()
+    akt["beginn_unix"] = [pd.Timestamp(t, tz=ZEITZONE).timestamp() for t in akt.start_time]
+    akt["ende_unix"] = [pd.Timestamp(t, tz=ZEITZONE).timestamp() for t in akt.end_time]
+    akt["segment_nr"] = akt.groupby("label").cumcount() + 1
+    return akt.reset_index(drop=True)
 
 
-def qualitaet(werte, max_luecke_s=config.MAX_LUECKE_S):
-    """Kennzahlen einer Datei für den Datenqualitätsbericht (Pipeline Abschnitt 3)."""
+def qualitaet(werte, ende_labels, max_luecke_s=config.MAX_LUECKE_S):
+    """Kennzahlen einer Sensordatei für den Datenqualitätsbericht (Pipeline Abschnitt 3)."""
     abstaende = np.diff(werte.zeit)
-    bericht = {
+    messwerte = werte.drop(columns="zeit").to_numpy()
+    return {
         "dauer_s": werte.zeit.iloc[-1] - werte.zeit.iloc[0],
-        "fs_hz": 1 / np.median(abstaende),
+        "fs_hz": (len(werte) - 1) / (werte.zeit.iloc[-1] - werte.zeit.iloc[0]),
         "luecken": int((abstaende > max_luecke_s).sum()),
         "groesste_luecke_s": abstaende.max(),
+        # > 0 heißt: der Sensor hört auf, bevor die letzte Aktivität vorbei ist (z. B. Akku leer)
+        "endet_zu_frueh_s": max(0.0, ende_labels - werte.zeit.iloc[-1]),
+        "betrag_median": np.median(np.linalg.norm(messwerte, axis=1)),   # acc: etwa 1 g
     }
-    if "acc_x" in werte:   # sollte nahe 1 g liegen
-        bericht["acc_betrag_median_g"] = np.median(np.linalg.norm(werte[["acc_x", "acc_y", "acc_z"]], axis=1))
-    if "gyr_x" in werte:   # sehr kleine Werte -> vielleicht rad/s statt Grad/s
-        bericht["gyr_p99_grad_s"] = np.percentile(np.abs(werte[["gyr_x", "gyr_y", "gyr_z"]]), 99)
-    return bericht
 
 
-def _tiefpass(t, werte, fs_ziel):
-    """Anti-Aliasing vor dem Heruntertakten.
+def auf_raster(werte, raster, max_luecke_s=config.MAX_LUECKE_S):
+    """Bringt eine Sensortabelle auf ein festes Zeitraster (lineare Interpolation).
 
-    Ein Signal mit 50 Hz kann nur Frequenzen bis 25 Hz darstellen (Nyquist). Schnellere Anteile
-    würden sonst als falsche, langsame Schwingungen auftauchen. Darum vorher ein Tiefpass bei
-    20 Hz (Butterworth 4. Ordnung). filtfilt filtert vorwärts und rückwärts, damit das Signal
-    zeitlich nicht verschoben wird.
+    Vor dem Beginn, nach dem Ende und in Lücken über max_luecke_s steht NaN: Dort wird nicht
+    geraten, sondern die Stelle bleibt leer (Pipeline Abschnitt 4).
     """
-    fs_ein = 1 / np.median(np.diff(t))
-    if fs_ein < 1.2 * fs_ziel:                       # nicht schneller abgetastet -> nichts zu tun
-        return t, werte
-    t_gleich = np.arange(t[0], t[-1], 1 / fs_ein)    # filtfilt braucht gleichmäßige Abstände
-    werte = np.column_stack([np.interp(t_gleich, t, werte[:, j]) for j in range(werte.shape[1])])
-    b, a = butter(4, 0.4 * fs_ziel, fs=fs_ein)
-    return t_gleich, filtfilt(b, a, werte, axis=0)
-
-
-def synchronisiere(streams, fs=config.FS, max_luecke_s=config.MAX_LUECKE_S):
-    """Bringt alle Sensoren eines Trials auf ein gemeinsames Zeitraster mit fs Hz.
-
-    streams: Liste von (sensorname, Tabelle aus lies_datei)
-    1. gemeinsamer Zeitbereich: nur die Zeit, in der alle Sensoren laufen
-    2. Tiefpass, falls ein Sensor schneller abgetastet wurde
-    3. lineare Interpolation auf das Raster
-    4. echte Lücken werden NaN statt still überbrückt (Pipeline Abschnitt 4)
-    Rückgabe: Tabelle mit einer Spalte pro Kanal, z. B. "ax6-hip_acc_x".
-    """
-    beginn = max(werte.zeit.iloc[0] for _, werte in streams)
-    ende = min(werte.zeit.iloc[-1] for _, werte in streams)
-    if ende - beginn < 10:
-        raise ValueError(f"Sensoren laufen nur {ende - beginn:.1f} s gleichzeitig")
-    raster = np.arange(beginn, ende, 1 / fs)
-
+    t = werte.zeit.to_numpy()
+    leer = (raster < t[0]) | (raster > t[-1])
+    for i in np.flatnonzero(np.diff(t) > max_luecke_s):
+        leer |= (raster > t[i]) & (raster < t[i + 1])
     ergebnis = {}
-    for sensor, werte in streams:
-        t = werte.zeit.to_numpy()
-        kanaele = [k for k in werte.columns if k != "zeit"]
-        t_gefiltert, gefiltert = _tiefpass(t, werte[kanaele].to_numpy(), fs)
-        in_luecke = np.zeros(len(raster), dtype=bool)
-        for i in np.flatnonzero(np.diff(t) > max_luecke_s):
-            in_luecke |= (raster > t[i]) & (raster < t[i + 1])
-        for j, kanal in enumerate(kanaele):
-            spalte = np.interp(raster, t_gefiltert, gefiltert[:, j])
-            spalte[in_luecke] = np.nan
-            ergebnis[f"{sensor}_{kanal}"] = spalte
+    for kanal in werte.columns.drop("zeit"):
+        spalte = np.interp(raster, t, werte[kanal].to_numpy())
+        spalte[leer] = np.nan
+        ergebnis[kanal] = spalte
     return pd.DataFrame(ergebnis)
 
 
-def lade_trials(ordner, sensoren=config.SENSOREN, stufe=config.STUFE, fs=config.FS,
-                max_luecke_s=config.MAX_LUECKE_S, rand_s=config.RAND_S):
-    """Lädt alle HAR-Trials eines Ordners.
+def lade_segmente(ordner, aktivitaeten=None, positionen=config.POSITIONEN, fs=config.FS,
+                  rand_s=config.RAND_S, max_luecke_s=config.MAX_LUECKE_S, ungueltig=config.UNGUELTIG):
+    """Lädt alle Sessions und schneidet jedes gelabelte Aktivitäts-Segment aus.
+
+    Ein Segment ist ein Stück einer Aktivität am Stück, z. B. die zweite Gehstrecke von P03.
+    Am Anfang und Ende jedes Segments werden rand_s Sekunden weggelassen, weil die Label-Grenzen
+    (per Knopfdruck gesetzt) und die Uhr der Sensoren nicht auf die Sekunde genau sind.
 
     Rückgabe:
-      trials   Liste mit einem Eintrag pro Trial: id, person, aktivitaet, datum und daten
-               (Tabelle: eine Zeile pro 1/fs Sekunde, eine Spalte pro Kanal)
-      bericht  Datenqualitätsbericht mit einer Zeile pro Datei
+      segmente  Liste mit einem Eintrag pro Segment: id, person, session, aktivitaet, segment_nr,
+                beginn_s (Sekunden auf der Zeitachse der Label-Datei) und daten (Tabelle: eine Zeile
+                pro 1/fs Sekunde, eine Spalte pro Kanal)
+      bericht   Datenqualitätsbericht mit einer Zeile pro Sensordatei
     """
-    dateien = finde_dateien(ordner, stufe)
-    if sensoren is None:
-        # nur Sensoren, die in jedem Trial vorkommen (Pipeline: alle Streams müssen da sein)
-        sensoren_pro_trial = dateien.groupby("trial_id").sensor.apply(set)
-        sensoren = sorted(set.intersection(*sensoren_pro_trial))
-    print(f"{dateien.trial_id.nunique()} Trials gefunden, verwendete Sensoren: {sensoren}")
+    sessions = finde_sessions(ordner)
+    print(f"{len(sessions)} Sessions gefunden, Positionen: {positionen}")
+    segmente, bericht = [], []
+    for _, s in sessions.iterrows():
+        labels = lies_labels(s.pfad)
+        sensoren = []
+        for position in positionen:
+            for art in SPALTEN:
+                werte = lies_sensor(s.pfad, position, art)
+                bericht.append({"session": s.id, "datei": f"{position}_{art}",
+                                **qualitaet(werte, labels.ende_unix.max(), max_luecke_s)})
+                sensoren.append(werte)
+        if aktivitaeten is not None:
+            labels = labels[labels.label.isin(aktivitaeten)]
 
-    trials, bericht = [], []
-    for trial_id, gruppe in dateien.groupby("trial_id"):
-        gruppe = gruppe[gruppe.sensor.isin(sensoren)]
-        fehlend = set(sensoren) - set(gruppe.sensor)
-        if fehlend:
-            print(f"  übersprungen: {trial_id} (fehlender Sensor: {sorted(fehlend)})")
-            continue
-        streams = []
-        for _, datei in gruppe.iterrows():
-            werte = lies_datei(datei.pfad, datei.kanal)
-            bericht.append({"datei": Path(datei.pfad).name, **qualitaet(werte, max_luecke_s)})
-            streams.append((datei.sensor, werte))
-        try:
-            daten = synchronisiere(streams, fs, max_luecke_s)
-        except ValueError as fehler:
-            print(f"  übersprungen: {trial_id} ({fehler})")
-            continue
-        rand = int(rand_s * fs)                       # Anfang und Ende abschneiden
-        daten = daten.iloc[rand:len(daten) - rand].reset_index(drop=True)
-        trials.append({"id": trial_id, "person": gruppe.person.iloc[0],
-                       "aktivitaet": gruppe.aktivitaet.iloc[0], "datum": gruppe.datum.iloc[0],
-                       "daten": daten})
-
-    # Alle Trials brauchen dieselben Kanäle in derselben Reihenfolge
-    kanaele = sorted(set.intersection(*(set(trial["daten"].columns) for trial in trials)))
-    for trial in trials:
-        trial["daten"] = trial["daten"][kanaele]
-    return trials, pd.DataFrame(bericht)
+        for _, seg in labels.iterrows():
+            beginn, ende = seg.beginn_unix + rand_s, seg.ende_unix - rand_s
+            if ende - beginn < config.FENSTER_S:      # zu kurz für ein einziges Fenster
+                continue
+            raster = np.arange(beginn, ende, 1 / fs)
+            daten = pd.concat([auf_raster(werte, raster, max_luecke_s) for werte in sensoren], axis=1)
+            beginn_s = seg.start_s + rand_s
+            zeit_s = beginn_s + np.arange(len(raster)) / fs            # Zeitachse der Label-Datei
+            for session_id, position, von, bis in ungueltig:         # Sperrliste aus config.py
+                if session_id == s.id and position in positionen:
+                    kanaele = [k for k in daten.columns if k.startswith(position)]
+                    daten.loc[(zeit_s >= von) & (zeit_s <= bis), kanaele] = np.nan
+            segmente.append({"id": f"{s.id}#{seg.label}{seg.segment_nr}", "person": s.person,
+                             "session": s.id, "aktivitaet": seg.label, "segment_nr": int(seg.segment_nr),
+                             "beginn_s": beginn_s, "daten": daten})
+    return segmente, pd.DataFrame(bericht)

@@ -3,7 +3,7 @@
     python experimente.py          echte Daten aus config.DATEN_ORDNER -> ergebnisse/echt/
     python experimente.py --demo   künstliche Daten (vorher: python beispieldaten.py) -> ergebnisse/demo/
 
-E1  Welches Modell erkennt Personen am besten?             (Block-Split mit Gap)
+E1  Welches Modell erkennt Personen am besten?             (Segment-Split: Gehstrecken)
 E2  Wie stark hängt das Ergebnis vom Split ab?             (falscher Split bis Cross-Activity)
 E3  Erkennt das Modell die Person oder nur die Sensorlage? (Merkmalssätze)
 E4  Welche Sensorposition verrät die Person am besten?
@@ -21,13 +21,18 @@ from sklearn.metrics import ConfusionMatrixDisplay, classification_report
 
 import config
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
-                     zufalls_folds)
-from laden import lade_trials
+                     segment_folds, zufalls_folds)
+from laden import lade_segmente
 from merkmale import berechne_merkmale
 from modelle import bewerte, zusammenfassen
 
 FARBEN = ["#2b6cb0", "#dd6b20", "#718096"]   # blau, orange, grau
 CROSS = "andere Aktivitäten -> Gehen"
+
+
+def position(kanal):
+    """Position aus dem Kanalnamen: "left_wrist_acc_x" -> "left_wrist"."""
+    return kanal.rsplit("_", 2)[0]
 
 
 def pruefe_split(info, folds, gap_s):
@@ -68,7 +73,7 @@ def confusion_matrix(vorhersagen, titel, datei):
     fig, ax = plt.subplots(figsize=(8, 8))
     ConfusionMatrixDisplay.from_predictions(vorhersagen.wahr, vorhersagen.vorhergesagt, ax=ax,
                                             cmap="Blues", colorbar=False, xticks_rotation=90,
-                                            include_values=vorhersagen.wahr.nunique() <= 15)
+                                            include_values=vorhersagen.wahr.nunique() <= 20)
     ax.set(title=titel, xlabel="vorhergesagte Person", ylabel="wahre Person")
     plt.tight_layout()
     plt.savefig(datei, dpi=150)
@@ -82,51 +87,57 @@ def main():
     ziel.mkdir(parents=True, exist_ok=True)
 
     # --- Schritte 1-3: laden, prüfen, Fenster, Merkmale ---------------------------------------
-    trials, bericht = lade_trials(ordner)
+    segmente, bericht = lade_segmente(ordner)
     bericht.round(3).to_csv(ziel / "qualitaet.csv", index=False)
-    X, info = schneide_fenster(trials)
-    kanaele = list(trials[0]["daten"].columns)
+    X, info = schneide_fenster(segmente)
+    kanaele = list(segmente[0]["daten"].columns)
     merkmale = berechne_merkmale(X, kanaele, "alle")
     gehen = (info.aktivitaet == config.HAUPT_AKTIVITAET).to_numpy()
     info_g = info[gehen].reset_index(drop=True)
     merkmale_g = merkmale[gehen].reset_index(drop=True)
-    zufall = 1 / info.person.nunique()
+    folds_g = segment_folds(info_g)
+    pruefe_split(info_g, folds_g, config.GAP_S)
+    zufall = 1 / info_g.person.nunique()
 
+    alle_personen = sorted({seg["person"] for seg in segmente})
+    ohne_fenster = sorted(set(alle_personen) - set(info.person))
     with open(ziel / "protokoll.txt", "w", encoding="utf-8") as f:     # Pipeline Abschnitt 9
         f.write(f"Lauf: {datetime.now():%Y-%m-%d %H:%M}   Daten: {ordner}\n")
-        f.write(f"{len(trials)} Trials, {info.person.nunique()} Personen, {info.clip_id.nunique()} Clips, "
-                f"{len(info)} Fenster, {merkmale.shape[1]} Merkmale\n")
-        f.write(f"Sensoren: {sorted({k.split('_')[0] for k in kanaele})}\n")
+        f.write(f"{len({seg['session'] for seg in segmente})} Sessions, {len(segmente)} Segmente, "
+                f"{info.person.nunique()} von {len(alle_personen)} Personen mit vollständigen Fenstern "
+                f"(ohne: {', '.join(ohne_fenster) or '-'})\n")
+        f.write(f"{info.clip_id.nunique()} Clips, {len(info)} Fenster, {merkmale.shape[1]} Merkmale, "
+                f"Positionen: {config.POSITIONEN}\n")
         f.write(f"fs={config.FS} Hz, Fenster={config.FENSTER_S} s, Schritt={config.SCHRITT_S} s, "
-                f"Gap={config.GAP_S} s, Clips pro Trial={config.N_CLIPS}, Rand={config.RAND_S} s, "
-                f"Seed={config.SEED}\n\nFenster pro Person und Aktivität:\n")
+                f"Gap={config.GAP_S} s, Clips pro Segment={config.N_CLIPS}, Rand={config.RAND_S} s, "
+                f"Segment-Folds={config.N_SEGMENT_FOLDS}, Seed={config.SEED}\n")
+        f.write(f"Gesperrte Zeiträume: {config.UNGUELTIG}\n\nFenster pro Person und Aktivität:\n")
         f.write(pd.crosstab(info.person, info.aktivitaet).to_string())
-    print(f"{len(info)} Fenster, {info.clip_id.nunique()} Clips, {info.person.nunique()} Personen")
+    print(f"{len(info)} Fenster, {info.clip_id.nunique()} Clips, {info.person.nunique()} Personen "
+          f"(ohne vollständige Fenster: {ohne_fenster or '-'})")
 
-    # --- E1: Modellvergleich (Block-Split mit Gap) --------------------------------------------
+    # --- E1: Modellvergleich (Gehen, Segment-Split) ------------------------------------------
     zeilen = []
-    for daten_name, inf, mm in [("nur Gehen", info_g, merkmale_g), ("alle Aktivitäten", info, merkmale)]:
-        folds = block_folds(inf)
-        pruefe_split(inf, folds, config.GAP_S)
-        for modell in config.MODELLE:
-            ergebnis, vorhersagen = bewerte(modell, mm, inf, folds)
-            zeilen.append({"daten": daten_name, "modell": modell, **zusammenfassen(ergebnis)})
-            if modell == "Random Forest" and daten_name == "nur Gehen":
-                confusion_matrix(vorhersagen, "Random Forest, Gehen, alle Folds", ziel / "e1_confusion_rf.png")
-                bericht_pro_person = classification_report(vorhersagen.wahr, vorhersagen.vorhergesagt,
-                                                            output_dict=True, zero_division=0)
-                pd.DataFrame(bericht_pro_person).T.round(3).to_csv(ziel / "e1_pro_person_rf.csv")
-            print(f"E1  {daten_name:17s} {modell:18s} F1 Clip {zeilen[-1]['f1_clip_mittel']:.3f}")
+    for modell in config.MODELLE:
+        ergebnis, vorhersagen = bewerte(modell, merkmale_g, info_g, folds_g)
+        zeilen.append({"modell": modell, **zusammenfassen(ergebnis)})
+        if modell == "Random Forest":
+            confusion_matrix(vorhersagen, "Random Forest, Gehen, alle Folds", ziel / "e1_confusion_rf.png")
+            bericht_pro_person = classification_report(vorhersagen.wahr, vorhersagen.vorhergesagt,
+                                                        output_dict=True, zero_division=0)
+            pd.DataFrame(bericht_pro_person).T.round(3).to_csv(ziel / "e1_pro_person_rf.csv")
+        print(f"E1  {modell:18s} F1 Clip {zeilen[-1]['f1_clip_mittel']:.3f}")
     e1 = pd.DataFrame(zeilen)
     e1.round(3).to_csv(ziel / "e1_modelle.csv", index=False)
-    balkendiagramm(e1, "modell", "E1: Modellvergleich (Block-Split mit Gap)", ziel / "e1_modelle.png",
-                   gruppen="daten", zufall=zufall)
+    balkendiagramm(e1, "modell", "E1: Modellvergleich (Gehen, Segment-Split)", ziel / "e1_modelle.png",
+                   zufall=zufall)
 
     # --- E2: Wie stark hängt das Ergebnis vom Split ab? (Random Forest) ------------------------
     splits = {
         "Zufällige Fenster (falsch)": (info_g, merkmale_g, zufalls_folds(info_g)),
         "Block ohne Gap": (info_g, merkmale_g, block_folds(info_g, gap_s=0)),
         "Block mit Gap": (info_g, merkmale_g, block_folds(info_g)),
+        "Segment-Split (Gehstrecken)": (info_g, merkmale_g, folds_g),
         CROSS: (info, merkmale, [cross_activity_split(info)]),
     }
     zeilen = []
@@ -134,7 +145,7 @@ def main():
         abstand = min(kleinster_abstand(inf, train, test) for train, test in folds)
         ergebnis, _ = bewerte("Random Forest", mm, inf, folds)
         zeilen.append({"split": name, "kleinster_abstand_s": abstand, **zusammenfassen(ergebnis)})
-        print(f"E2  {name:28s} Abstand {abstand:5.1f} s   F1 Fenster {zeilen[-1]['f1_fenster_mittel']:.3f}"
+        print(f"E2  {name:28s} Abstand {abstand:6.1f} s   F1 Fenster {zeilen[-1]['f1_fenster_mittel']:.3f}"
               f"   F1 Clip {zeilen[-1]['f1_clip_mittel']:.3f}")
     e2 = pd.DataFrame(zeilen)
     e2.round(3).to_csv(ziel / "e2_splits.csv", index=False)
@@ -146,7 +157,7 @@ def main():
     for satz in ["alle", "nur_mittelwerte", "nur_betraege"]:
         mm = berechne_merkmale(X, kanaele, satz)
         mm_g = mm[gehen].reset_index(drop=True)
-        for split_name, inf, m, folds in [("Block mit Gap", info_g, mm_g, block_folds(info_g)),
+        for split_name, inf, m, folds in [("Segment-Split", info_g, mm_g, folds_g),
                                           (CROSS, info, mm, [cross_activity_split(info)])]:
             ergebnis, _ = bewerte("Random Forest", m, inf, folds)
             zeilen.append({"merkmale": satz, "split": split_name, "anzahl": mm.shape[1],
@@ -157,13 +168,13 @@ def main():
     balkendiagramm(e3, "merkmale", "E3: Person oder Sensorlage? (Random Forest)", ziel / "e3_merkmale.png",
                    gruppen="split", zufall=zufall)
 
-    # --- E4: Welche Sensorposition? (Random Forest, Gehen, Block-Split mit Gap) -----------------
-    sensoren = sorted({kanal.split("_")[0] for kanal in kanaele})
+    # --- E4: Welche Sensorposition? (Random Forest, Gehen, Segment-Split) ----------------------
+    positionen = [p for p in config.POSITIONEN if any(position(k) == p for k in kanaele)]
     zeilen = []
-    for auswahl in [[sensor] for sensor in sensoren] + [sensoren]:
-        spalten = [j for j, kanal in enumerate(kanaele) if kanal.split("_")[0] in auswahl]
+    for auswahl in [[p] for p in positionen] + [positionen]:
+        spalten = [j for j, kanal in enumerate(kanaele) if position(kanal) in auswahl]
         mm = berechne_merkmale(X[gehen][:, :, spalten], [kanaele[j] for j in spalten], "alle")
-        ergebnis, _ = bewerte("Random Forest", mm, info_g, block_folds(info_g))
+        ergebnis, _ = bewerte("Random Forest", mm, info_g, folds_g)
         name = auswahl[0] if len(auswahl) == 1 else "alle zusammen"
         zeilen.append({"sensoren": name, **zusammenfassen(ergebnis)})
         print(f"E4  {name:20s} F1 Clip {zeilen[-1]['f1_clip_mittel']:.3f}")

@@ -1,23 +1,24 @@
-Lauf: 2026-11-22 14:18   Daten: data_demo
-60 Trials, 15 Personen, 300 Clips, 1347 Fenster, 192 Merkmale
-Sensoren: ['ax6-ankle-right', 'ax6-hip', 'ax6-wrist-left', 'ax6-wrist-right']
-fs=50 Hz, Fenster=3.0 s, Schritt=1.5 s, Gap=3.0 s, Clips pro Trial=5, Rand=1.0 s, Seed=42
+Lauf: 2026-12-06 19:48   Daten: data_demo
+15 Sessions, 150 Segmente, 15 von 15 Personen mit vollständigen Fenstern (ohne: -)
+338 Clips, 1188 Fenster, 192 Merkmale, Positionen: ['left_wrist', 'right_wrist', 'torso', 'right_thigh']
+fs=50 Hz, Fenster=3.0 s, Schritt=1.5 s, Gap=3.0 s, Clips pro Segment=3, Rand=2.0 s, Segment-Folds=3, Seed=42
+Gesperrte Zeiträume: [('20261117_P06_S06_SC01', 'right_thigh', 656, 700)]
 
 Fenster pro Person und Aktivität:
-aktivitaet  jumping-jacks  squats  stairs  walking
-person                                            
-P01                    20      20      20       30
-P02                    20      20      20       27
-P03                    20      20      20       30
-P04                    20      20      20       30
-P05                    20      20      20       30
-P06                    20      20      20       30
-P07                    20      20      20       30
-P08                    20      20      20       30
-P09                    20      20      20       30
-P10                    20      20      20       30
-P11                    20      20      20       30
-P12                    20      20      20       30
-P13                    20      20      20       30
-P14                    20      20      20       30
-P15                    20      20      20       30
+aktivitaet  jumping_jacks  running  sitting  squats  walking
+person                                                      
+P01                     9        9        3       9       54
+P02                     9        9        3       9       54
+P03                     0        0        0       0       12
+P04                     9        9        3       9       54
+P05                     9        9        3       9       54
+P06                     9        9        3       9       54
+P07                     9        9        3       9       54
+P08                     9        9        3       9       54
+P09                     9        9        3       9       54
+P10                     9        9        3       9       54
+P11                     9        9        3       9       54
+P12                     9        9        3       9       54
+P13                     9        9        3       9       54
+P14                     9        9        3       9       54
+P15                     9        9        3       9       54

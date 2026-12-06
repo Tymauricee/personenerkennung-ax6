@@ -4,50 +4,53 @@
 Die Kernpunkte sind Stichworte, kein Text zum Auswendiglernen. Im Fachgespräch zählt, dass ihr es
 erklären und im Code zeigen könnt. Am besten fragt ihr euch gegenseitig ab.
 
-Die Abschnittsnummern beziehen sich auf die Projektpipeline des Kurses.
+Die Abschnittsnummern beziehen sich auf die Projektpipeline des Kurses. Die Zahlen stammen aus dem
+Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, liegt nur lokal).
 
 ---
 
 ## A. Forschungsfrage und Einordnung
 
 **1. Was ist eure Forschungsfrage?**
-- Rund 25 bekannte Personen (geschlossene Menge). Eingabe: ein Gehen-Clip mit vier Sensoren. Ausgabe: die Personen-ID.
-- Zweiter Teil: Wie viel davon ist wirklich die Person, wie viel nur dieselbe Aufnahme oder derselbe Sensorsitz?
+- Geschlossene Menge bekannter Personen (Beta: 20 Personen, 18 davon mit allen vier Sensoren). Eingabe: ein Gehen-Clip mit vier Sensoren (beide Handgelenke, Torso, rechter Oberschenkel). Ausgabe: die Personen-ID.
+- Zweiter Teil: Wie viel davon ist wirklich die Person, wie viel nur dieselbe Session oder derselbe Sensorsitz?
 
 **2. Warum ist das kein Sicherheitssystem?**
 - Das Modell kennt nur Personen aus dem Training und kann nicht „unbekannt“ sagen.
-- Wenige Personen, ein Messtag, kleine Datenmenge. Die Pipeline nennt es ausdrücklich explorativ (Abschnitt 1).
+- Wenige Personen, pro Person eine Messung, kleine Datenmenge. Die Pipeline nennt es ausdrücklich explorativ (Abschnitt 1).
 
 **3. Was ist die größte Schwäche eurer Daten?**
-- Pro Person und Aktivität eine Aufnahme, alle am selben Tag. Training und Test kommen aus derselben Aufnahme.
-- Das Modell könnte deshalb Sensorsitz, Gerät oder Tagesform lernen statt des Gangs (Session-Risiko, Abschnitt 7).
-- Was wir dagegen tun: Cross-Activity-Test und Lage-Test. Was eigentlich nötig wäre: ein zweiter Messtag.
+- Pro Person eine Session: Die Sensoren wurden nur einmal angelegt. Training und Test stammen aus verschiedenen Gehstrecken, aber aus derselben Session.
+- Das Modell kann deshalb den Sensorsitz lernen statt des Gangs (Session-Risiko, Abschnitt 7). Der Lage-Test (E3) zeigt, dass das tatsächlich passiert.
+- Was eigentlich nötig wäre: mehrere Personen an einem zweiten Tag messen. Eine Person ist im Beta-Datensatz zweimal dabei; ihre zweite Session wurde nicht wiedererkannt (siehe 35).
 
 ## B. Daten und Vorverarbeitung (`laden.py`)
 
-**4. Wie kommt ihr von den Dateien zu einem Trial?**
-- Der Dateiname folgt der Namenskonvention des Kurs-Repos. Ein regulärer Ausdruck (`DATEINAME`) zerlegt ihn in Person, Aktivität, Trial, Gerät und Position (`finde_dateien`).
-- Pro Trial werden die vier Sensordateien gelesen (`lies_datei`) und synchronisiert (`synchronisiere`).
+**4. Wie kommt ihr von den Dateien zu einem Segment?**
+- Ein Ordner pro Session, z. B. `20261117_P03_S03_SC01`. Ein regulärer Ausdruck (`SESSION`) zerlegt den Namen in Datum, Person, Session und Szenario (`finde_sessions`).
+- `lies_labels` liest, wann welche Aktivität war, und nummeriert die Strecken jeder Aktivität (`segment_nr`). `lies_sensor` liest eine Sensordatei.
+- `lade_segmente` schneidet jedes gelabelte Segment aus allen acht Sensordateien aus.
 
-**5. Wie synchronisiert ihr die Sensoren?**
-- Gemeinsamer Zeitbereich: vom spätesten Start bis zum frühesten Ende.
-- Darauf ein gemeinsames 50-Hz-Raster, Werte per linearer Interpolation (`np.interp`).
-- Das geht nur mit absoluten Zeitstempeln; deshalb bevorzugt `_finde_zeitspalte` epoch- oder timestamp-Spalten.
+**5. Wie bringt ihr Sensoren und Labels zusammen?**
+- Die Sensordateien haben Unix-Zeitstempel (`epoch_ms`), die Label-Datei Uhrzeiten in deutscher Ortszeit. `lies_labels` rechnet die Uhrzeiten in Unix-Sekunden um (Zeitzone Europe/Berlin).
+- Für jedes Segment gibt es ein gemeinsames 50-Hz-Raster von Beginn bis Ende; jeder Sensor wird darauf linear interpoliert (`auf_raster`, `np.interp`). Damit sind die vier Sensoren synchron.
+- Die Uhren von Sensoren und Label-App weichen um bis zu 1 bis 3 s voneinander ab (Prüfbericht des Datensatzes). Darum lassen wir an jedem Segment 2 s weg (siehe 9).
+- Die Kurs-Pipeline gleicht die Uhren genauer über die Sync-Geste ab (Sensoren umdrehen). Für 3-s-Fenster mitten in langen Gehstrecken reicht unser einfacherer Weg.
 
-**6. Warum ein Tiefpass vor dem Heruntertakten?**
-- Nyquist: Mit 50 Hz lassen sich nur Frequenzen bis 25 Hz darstellen. Schnellere Anteile würden als falsche, langsame Schwingungen auftauchen (Aliasing).
-- Butterworth 4. Ordnung bei 20 Hz. `filtfilt` filtert vorwärts und rückwärts, dadurch wird das Signal nicht zeitlich verschoben (`_tiefpass`).
+**6. Warum gibt es keinen Tiefpass mehr?**
+- Die MetaMotionS-Sensoren messen schon mit etwa 50 Hz (49,3 bis 50,5 Hz). Wir takten also nicht herunter und es kann kein Aliasing entstehen.
+- Die Interpolation bringt die Messpunkte nur auf ein exaktes 50-Hz-Raster.
 
-**7. Was passiert mit Datenlücken?**
-- Lücken über 0,1 s werden nicht überbrückt, die Werte dort werden NaN (Abschnitt 4: Lücken nicht unbemerkt interpolieren).
-- Fenster, die NaN enthalten, werden verworfen (`schneide_fenster`). Der Qualitätsbericht zeigt Anzahl und Länge der Lücken.
+**7. Was passiert mit Datenlücken und fehlenden Sensoren?**
+- Lücken über 0,1 s werden nicht überbrückt, dort steht NaN (Abschnitt 4: Lücken nicht unbemerkt interpolieren). Dasselbe gilt vor dem Start und nach dem Ende einer Sensordatei.
+- Fenster mit NaN werden verworfen (`schneide_fenster`). Bei zwei Personen war der Akku am rechten Handgelenk leer; mit allen vier Sensoren haben sie keine vollständigen Fenster und fallen heraus (18 statt 20 Personen). Mit `POSITIONEN` ohne `right_wrist` wären sie dabei.
 
 **8. Welche Qualitätsprüfungen macht ihr?**
-- Pro Datei: Dauer, Abtastrate, Lücken, Median des Beschleunigungsbetrags (sollte etwa 1 g sein), 99. Perzentil des Gyroskops.
-- Daten in m/s² erkennt der Code am Betrag von etwa 9,81 und rechnet sie in g um.
+- Pro Sensordatei: Dauer, effektive Abtastrate, Lücken, ob der Sensor vor dem Ende der Session aufhört (`endet_zu_frueh_s`), Median des Betrags (Beschleunigung: etwa 1 g).
+- Zeiträume, die laut Messprotokoll unbrauchbar sind, stehen in `config.UNGUELTIG` und werden NaN (z. B. ein abgefallener Oberschenkelsensor).
 
-**9. Warum schneidet ihr am Anfang und Ende 1 s ab?**
-- Dort liegen oft Knopfdruck, Stillstehen oder Übergänge. Unklare Grenzen sollen laut Pipeline ausgeschlossen werden (Abschnitt 4).
+**9. Warum lasst ihr an jedem Segment 2 s weg?**
+- Die Label-Grenzen wurden per Knopfdruck gesetzt, und die Uhren weichen um 1 bis 3 s ab. Am Rand liegen außerdem Übergänge (anhalten, umdrehen). Unklare Grenzen sollen laut Pipeline ausgeschlossen werden (Abschnitt 4).
 
 ## C. Fenster und Split (`fenster.py`): der wichtigste Teil
 
@@ -56,125 +59,132 @@ Die Abschnittsnummern beziehen sich auf die Projektpipeline des Kurses.
 - 3 s enthalten mehrere Schritte (ein Schritt dauert etwa eine halbe Sekunde) und liegen im Startbereich der Pipeline (2 bis 3 s, Abschnitt 5).
 - Überlappung ergibt mehr Trainingsbeispiele. Sie ist erlaubt, solange überlappende Fenster nicht auf Training und Test verteilt werden.
 
-**11. Was sind Clips, und warum 5?**
-- Jeder Trial wird in 5 gleich lange Clips geteilt. Der Clip ist die Einheit, über die entschieden wird („wer geht in diesem Clip?“), und die Einheit, die im Test landet.
+**11. Was sind Clips, und warum 3?**
+- Jedes Segment wird in 3 gleich lange Clips geteilt. Der Clip ist die Einheit, über die entschieden wird („wer geht in diesem Clip?“).
 - Die Clip-Grenzen werden vor den Fenstern gezogen; kein Fenster reicht über eine Grenze (Abschnitt 8).
-- 5 ist ein Kompromiss: Mehr Clips geben mehr Folds, aber kürzere Clips mit weniger Fenstern, und der Gap kostet anteilig mehr Daten.
+- 3 statt 5, weil die Gehstrecken kurz sind (Median 21 bis 47 s): Mehr Clips wären zu kurz für mehrere Fenster.
 
 **12. Was ist Data Leakage?**
 - Information aus den Testdaten gelangt ins Training. Das Ergebnis sieht dann besser aus, als es ist.
 - Bei überlappenden Fenstern: Verteilt man sie zufällig, liegen fast identische Fenster in Training und Test. Das Modell erkennt dann Daten wieder, statt zu verallgemeinern.
 
-**13. Wie funktioniert euer Block-Split?**
-- In Fold k ist Clip k jedes Trials der Test, die übrigen Clips sind Training. 5 Folds, jeder Clip ist genau einmal Test (`block_split`, `block_folds`).
-- Alle Personen sind in Training und Test vertreten, wie es Abschnitt 7 verlangt.
+**13. Wie funktioniert euer Segment-Split?**
+- Jede Person geht in ihrer Session drei- bis viermal. In Fold k ist die k-te Gehstrecke jeder Person der Test, alle anderen Gehstrecken sind Training (`segment_folds`). 3 Folds, weil jede Person mindestens 3 Gehstrecken hat; eine vierte Strecke ist immer Training.
+- Zwischen zwei Gehstrecken liegen andere Aktivitäten, mindestens 17 s. Training und Test kommen also aus zeitlich getrennten Teilen der Messung.
 
-**14. Wozu zusätzlich der Gap, und warum 3 s?**
-- Auch ohne Überlappung ähneln sich zeitlich benachbarte Daten (gleicher Rhythmus, gleiche Kraft). Trainingsfenster, die näher als 3 s am Test-Clip liegen, fliegen deshalb raus.
-- 3 s ist eine Fensterlänge, der Startwert aus Abschnitt 7.
+**14. Und der Block-Split?**
+- Vergleich in E2: In Fold k ist Clip k jeder Gehstrecke der Test (`block_folds`). Training und Test stammen aus derselben Strecke; das ist leichter und weniger ehrlich als der Segment-Split.
 
-**15. Wie prüft ihr, dass kein Leakage passiert?**
-- `kleinster_abstand` nimmt alle Paare aus Trainings- und Testfenster im selben Trial und berechnet den zeitlichen Abstand: max(Beginn Test − Ende Training, Beginn Training − Ende Test). Negativ heißt Überlappung.
+**15. Wozu der Gap, und warum 3 s?**
+- Zeitlich benachbarte Daten ähneln sich (gleicher Rhythmus, gleiche Kraft), auch ohne Überlappung. `ohne_nahe_fenster` wirft jedes Trainingsfenster raus, das näher als 3 s an einem Testfenster derselben Session liegt.
+- 3 s ist eine Fensterlänge, der Startwert aus Abschnitt 7. Beim Segment-Split greift der Gap kaum, weil die Strecken weit auseinanderliegen; bei Block-Split und Cross-Activity ist er wichtig.
+
+**16. Wie prüft ihr, dass kein Leakage passiert?**
+- `kleinster_abstand` nimmt alle Paare aus Trainings- und Testfenster derselben Session und berechnet den zeitlichen Abstand: max(Beginn Test − Ende Training, Beginn Training − Ende Test). Negativ heißt Überlappung.
 - `experimente.py` bricht ab, wenn der Abstand unter 3 s liegt (`pruefe_split`). Derselbe Check läuft als automatischer Test bei jedem Push.
 
-**16. Was zeigt E2?**
-- Dasselbe Modell mit verschiedenen Splits: zufällige Fenster (falsch), Block ohne Gap, Block mit Gap, andere Aktivitäten → Gehen.
-- Je strenger der Split, desto ehrlicher und meist niedriger das Ergebnis. _Eure Zahlen nach dem echten Lauf eintragen._
+**17. Was zeigt E2?**
+- Dasselbe Modell (Random Forest) mit verschiedenen Splits, Macro-F1 pro Clip: zufällige Fenster 0,99 (falsch), Block ohne Gap 0,99, Block mit Gap 0,97, Segment-Split 0,94, andere Aktivitäten → Gehen 0,20.
+- Je strenger der Split, desto niedriger und ehrlicher das Ergebnis. Den Segment-Split berichten wir als Hauptergebnis.
 
-**17. Was ist der Cross-Activity-Test, und was beweist er nicht?**
-- Training auf allen anderen Aktivitäten, Test auf Gehen (`cross_activity_split`). Der Test ist eine andere Aufnahme.
-- Aber: derselbe Tag und derselbe Sensorsitz. Echte Wiedererkennung über Tage zeigt er nicht.
+**18. Was ist der Cross-Activity-Test, und was beweist er nicht?**
+- Training auf allen anderen Aktivitäten, Test auf Gehen (`cross_activity_split`), mit Gap. Ergebnis 0,20: Was das Modell beim Rennen oder bei Kniebeugen lernt, überträgt sich kaum auf das Gehen.
+- Er zeigt keine Wiedererkennung über Tage: derselbe Tag, derselbe Sensorsitz.
 
 ## D. Merkmale (`merkmale.py`)
 
-**18. Welche Merkmale berechnet ihr?**
-- Pro Kanal mean, std, min, max, rms, energie, wie in Abschnitt 5 vorgegeben. Dazu dieselben sechs für den Betrag von acc und gyr jedes Sensors.
+**19. Welche Merkmale berechnet ihr?**
+- Pro Kanal mean, std, min, max, rms, energie, wie in Abschnitt 5 vorgegeben. Dazu dieselben sechs für den Betrag von acc und gyro jedes Sensors.
 - 24 Kanäle × 6 + 8 Beträge × 6 = 192 Merkmale pro Fenster.
 
-**19. Was ist der Unterschied zwischen RMS und Energie?**
+**20. Was ist der Unterschied zwischen RMS und Energie?**
 - Energie ist hier der Mittelwert der Quadrate, RMS die Wurzel daraus. Beide enthalten dieselbe Information.
 - Beide sind drin, weil die Pipeline beide nennt. Für den Random Forest ist das egal; bei KNN zählt diese Information dadurch doppelt.
 
-**20. Was misst der Mittelwert einer Beschleunigungsachse eigentlich?**
+**21. Was misst der Mittelwert einer Beschleunigungsachse eigentlich?**
 - Vor allem die Schwerkraft in Sensorkoordinaten, also wie der Sensor gedreht sitzt. Die Bewegung mittelt sich über mehrere Schritte weitgehend heraus.
 - Beim Gyroskop zeigt der Mittelwert vor allem den Offset des Geräts.
 
-**21. Warum der Betrag?**
+**22. Warum der Betrag?**
 - |a| = Wurzel aus x² + y² + z² ist die Länge des Vektors. Sie ändert sich nicht, wenn man den Sensor dreht.
 - `test_betrag_haengt_nicht_von_der_drehung_ab` dreht die Daten zufällig und prüft genau das.
 
 ## E. Modelle (`modelle.py`)
 
-**22. Welche Modelle, und warum?**
+**23. Welche Modelle, und warum?**
 - Abschnitt 7 nennt Random Forest, SVM und KNN, optional ein 1D-CNN, dazu eine Baseline. Wir haben Mehrheits-Baseline, Entscheidungsbaum, KNN, SVM und Random Forest.
 - Von einfach und gut erklärbar bis stark. Alle laufen auf denselben Folds, sonst wäre der Vergleich unfair.
 
-**23. Wie funktioniert ein Random Forest?**
+**24. Wie funktioniert ein Random Forest?**
 - Viele Entscheidungsbäume (bei uns 300). Jeder lernt auf einer zufälligen Stichprobe der Trainingsdaten und prüft an jedem Knoten nur eine zufällige Auswahl von Merkmalen.
 - Die Vorhersage ist der Mittelwert der Bäume. Dadurch passt er sich weniger an Zufälligkeiten an als ein einzelner Baum.
 
-**24. Wie arbeiten KNN und SVM, und warum brauchen sie Skalierung?**
+**25. Wie arbeiten KNN und SVM, und warum brauchen sie Skalierung?**
 - KNN: Die 5 ähnlichsten Trainingsfenster (kleinster Abstand) stimmen ab.
 - SVM: Sucht Trennflächen mit möglichst großem Abstand zu den Klassen; der RBF-Kernel erlaubt gekrümmte Grenzen, C = 10 regelt, wie streng Fehler bestraft werden.
 - Beide rechnen mit Abständen. Ohne Skalierung würden Merkmale mit großen Zahlen dominieren (Gyroskop in Grad pro Sekunde, um 100) gegenüber kleinen (Beschleunigung in g, um 1).
 
-**25. Warum steckt der StandardScaler in einer Pipeline?**
+**26. Warum steckt der StandardScaler in einer Pipeline?**
 - Damit Mittelwert und Streuung nur aus den Trainingsdaten gelernt werden (Abschnitt 4). Würde man vorher alle Daten skalieren, flösse Information aus dem Test ein.
 
-**26. Wozu `CalibratedClassifierCV` bei der SVM?**
+**27. Wozu `CalibratedClassifierCV` bei der SVM?**
 - Eine SVM gibt nur Abstände zur Trennfläche aus, keine Wahrscheinlichkeiten. Für die Clip-Entscheidung brauchen wir Wahrscheinlichkeiten.
 - Die Kalibrierung (Platt-Skalierung) bildet die Abstände mit einer logistischen Funktion auf Werte zwischen 0 und 1 ab.
 
-**27. Warum habt ihr keine Hyperparameter optimiert?**
+**28. Warum habt ihr keine Hyperparameter optimiert?**
 - Wählt man Parameter nach dem besten Testergebnis, ist das selbst eine Form von Leakage. Richtig wäre eine verschachtelte Kreuzvalidierung.
 - Bei der kleinen Datenmenge nutzen wir übliche Startwerte und vergleichen die Modelle fair mit denselben Folds.
 
 ## F. Bewertung
 
-**28. Wie wird aus den Fenstern eine Entscheidung für den Clip?**
+**29. Wie wird aus den Fenstern eine Entscheidung für den Clip?**
 - Für alle Fenster des Clips werden die Wahrscheinlichkeiten jeder Person gemittelt; der höchste Mittelwert gewinnt (`clip_entscheidung`).
 - Einzelne unsichere Fenster fallen dadurch weniger ins Gewicht. Deshalb ist die Clip-Ebene meist besser als die Fenster-Ebene.
 
-**29. Warum Macro-F1?**
+**30. Warum Macro-F1?**
 - F1 ist das harmonische Mittel aus Precision und Recall. Macro-F1 berechnet es für jede Person und mittelt dann, sodass jede Person gleich viel zählt.
 - Accuracy kann bei ungleich vielen Fenstern pro Person zu gut aussehen. Macro-F1 ist die zentrale Kennzahl der Pipeline (Abschnitt 5).
+- Gemittelt wird über die Personen, die im jeweiligen Fold getestet werden: Nicht jede Person hat in jedem Fold eine Teststrecke.
 
-**30. Wo liegt das Zufallsniveau?**
-- Bei n Personen etwa 1/n, bei 25 Personen also 4 %. Die gestrichelte Linie in den Grafiken.
-- Die Mehrheits-Baseline sagt immer dieselbe Person: Accuracy etwa 1/n, Macro-F1 fast 0.
+**31. Wo liegt das Zufallsniveau?**
+- Bei n Personen etwa 1/n, bei 18 Personen also 5,6 %. Die gestrichelte Linie in den Grafiken.
+- Die Mehrheits-Baseline sagt immer dieselbe Person: Accuracy etwa so groß wie deren Anteil (9,6 %), Macro-F1 fast 0 (0,011).
 
-**31. Was sagt Mittelwert ± Standardabweichung über die Folds?**
-- 5 Folds ergeben 5 Ergebnisse; die Streuung zeigt, wie stabil das Ergebnis ist (Abschnitt 5).
-- Vorsicht: Die Folds sind nicht unabhängig (dieselben Personen, dieselben Aufnahmen). Die Streuung ist nur ein grober Hinweis.
+**32. Was sagt Mittelwert ± Standardabweichung über die Folds?**
+- 3 Folds ergeben 3 Ergebnisse; die Streuung zeigt, wie stabil das Ergebnis ist (Abschnitt 5).
+- Vorsicht: Die Folds sind nicht unabhängig (dieselben Personen, dieselben Sessions). Die Streuung ist nur ein grober Hinweis.
 
-**32. Was zeigt die Confusion Matrix?**
+**33. Was zeigt die Confusion Matrix?**
 - Zeilen sind die wahren Personen, Spalten die vorhergesagten, die Diagonale ist richtig. Man sieht, welche Personen verwechselt werden.
 
 ## G. Ergebnisse und Grenzen
 
-**33. Was ist euer wichtigstes Ergebnis?**
-- _Nach dem Lauf auf echten Daten ausfüllen: bestes Modell (E1), Abfall vom Block-Split zu Cross-Activity (E2), Lage-Test (E3), bester Sensor (E4)._
+**34. Was ist euer wichtigstes Ergebnis?**
+- Innerhalb einer Session lassen sich Personen beim Gehen sehr gut erkennen: Macro-F1 pro Clip 0,97 (KNN), 0,94 (Random Forest, SVM) mit dem Segment-Split (E1).
+- Ein großer Teil davon ist der Sensorsitz: Nur mit den Achsen-Mittelwerten sind es schon 0,89; nur mit den drehungsunabhängigen Beträgen 0,68 (E3). Im Gang steckt also echte Information, aber deutlich weniger, als die 0,94 vermuten lassen.
+- Kein einzelner Sensor reicht an alle vier heran: einzeln 0,71 bis 0,82 (rechtes Handgelenk am besten), zusammen 0,94 (E4). Der Oberschenkelsensor ist in 7 von 21 Sessions verrutscht; das drückt seinen Wert.
 
-**34. Was zeigt der Lage-Test (E3)?**
-- Ist „nur_mittelwerte“ fast so gut wie „alle“, reicht der Sensorsitz zur Unterscheidung. Das Session-Risiko ist dann real.
-- „nur_betraege“ zeigt, was ohne Lageinformation übrig bleibt. Mit Cross-Activity sieht man, was sich auf eine andere Aufnahme überträgt.
+**35. Was zeigt der Lage-Test (E3), und wie passt die zweite Session dazu?**
+- „nur_mittelwerte“ (0,89) ist fast so gut wie „alle“ (0,94): Der Sensorsitz reicht fast allein zur Unterscheidung. Das Session-Risiko ist real.
+- „nur_betraege“ (0,68) zeigt, was ohne Lageinformation übrig bleibt, und liegt weit über dem Zufall (0,056).
+- Eine Person wurde an zwei Tagen gemessen. Trainiert man ohne ihre zweite Session und testet diese, wird keiner der 6 Clips ihr zugeordnet (mit allen Merkmalen). Das ist nur eine Person, passt aber zum Lage-Test.
 
-**35. Was würdet ihr als Nächstes tun?**
-- Einige Personen an einem zweiten Tag messen und Tag 1 → Tag 2 testen (Cross-Session).
-- Mehr Personen; 1D-CNN aus der Pipeline; Fensterlänge und Anzahl Clips variieren.
+**36. Was würdet ihr als Nächstes tun?**
+- Mehrere Personen an einem zweiten Tag messen und Tag 1 → Tag 2 testen (Cross-Session). Erst das zeigt echte Wiedererkennung.
+- Merkmale, die vom Sensorsitz unabhängig sind (Beträge, Schrittfrequenz) weiter ausbauen; 1D-CNN aus der Pipeline; Fensterlänge variieren.
 
 ## H. Datenschutz und Ethik
 
-**36. Warum ist Personenerkennung aus Gangdaten heikel?**
+**37. Warum ist Personenerkennung aus Gangdaten heikel?**
 - Der Gang kann eine Person identifizieren; das kann biometrisch sein (DSGVO Art. 4 Nr. 14, bei Identifizierung Art. 9).
-- Deshalb nur pseudonymisierte IDs, nur im Rahmen der Einwilligung (Abschnitt 10), keine Messdaten und keine trainierten Modelle im öffentlichen Repo.
+- Deshalb nur pseudonymisierte IDs, nur im Rahmen der Einwilligung (Abschnitt 10), keine Messdaten, keine Ergebnisse pro Person und keine trainierten Modelle im öffentlichen Repo.
 
 ## I. Arbeitsweise
 
-**37. Wer hat was gemacht?**
+**38. Wer hat was gemacht?**
 - Siehe `CONTRIBUTIONS.md`. Jede Person kennt ihren Teil im Detail und den Rest im Überblick.
 
-**38. Habt ihr KI-Werkzeuge genutzt?**
+**39. Habt ihr KI-Werkzeuge genutzt?**
 - Ehrlich und genau so, wie es im README unter „Entstehung und KI-Nutzung“ steht: wofür, und was ihr selbst gemacht, geprüft und entschieden habt.
 
 ---
