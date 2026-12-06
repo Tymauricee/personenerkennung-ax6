@@ -22,7 +22,7 @@ def berechne_merkmale(X, kanaele, satz="alle"):
     """Berechnet eine Merkmalstabelle mit einer Zeile pro Fenster.
 
     X:       Array (Fenster, Samples, Kanäle)
-    kanaele: Kanalnamen wie "ax6-hip_acc_x", in derselben Reihenfolge wie in X
+    kanaele: Kanalnamen wie "torso_acc_x", in derselben Reihenfolge wie in X
     satz:    "alle"            Kennzahlen jeder Achse und des Betrags
              "nur_mittelwerte" nur der Mittelwert jeder Achse (Lage-Test, siehe README)
              "nur_betraege"    nur Kennzahlen des Betrags, unabhängig davon, wie der Sensor gedreht ist
@@ -38,7 +38,7 @@ def berechne_merkmale(X, kanaele, satz="alle"):
             for name, spalte in werte.items():
                 merkmale[f"{kanal}_{name}"] = spalte
     if satz in ("alle", "nur_betraege"):
-        for gruppe in sorted({kanal[:-2] for kanal in kanaele}):       # "ax6-hip_acc_x" -> "ax6-hip_acc"
+        for gruppe in sorted({kanal[:-2] for kanal in kanaele}):       # "torso_acc_x" -> "torso_acc"
             achsen = [j for j, kanal in enumerate(kanaele) if kanal[:-2] == gruppe]
             betrag = np.linalg.norm(X[:, :, achsen], axis=2)          # Wurzel aus x² + y² + z²
             for name, spalte in statistiken(betrag).items():
