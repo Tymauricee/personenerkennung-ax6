@@ -39,10 +39,23 @@ pytest                           # automatische Prüfungen, u. a. kein Data Leak
 jupyter lab lernen.ipynb         # der ganze Weg Schritt für Schritt, mit Kontrollfragen
 ```
 
-**Echte Daten:** proc-Dateien aus dem Kurs-Datensatz nach `data/processed/` legen (der Ordner wird nie
-committet) und `python experimente.py` starten. Ergebnisse landen in `ergebnisse/echt/` und bleiben lokal.
-Vorher prüfen: Trialdauer (reicht sie für 5 Clips mit Fenstern?), Spaltennamen, Einheiten. Erst
-`qualitaet.csv` ansehen, dann die Ergebnisse.
+**Echte Daten:** Die lokale Sessionstruktur mit `*_labels.csv`, `*_stop_times.json` und den Sensor-CSV-Dateien
+kommt nach `data/raw_data/` (der Ordner wird nie committet). Erst die Bestands- und Qualitätsprüfung starten:
+
+```bash
+python experimente.py --e0
+```
+
+E0 schreibt `ergebnisse/e0_raw_data/` mit `qualitaet.csv` (pro Sensorstream), `segmente.csv`
+(geladene und ausgeschlossene Aktivitätsintervalle), `recordings.csv`, Abdeckungs- und Fensterübersichten
+sowie `protokoll.txt`. Erst nach Sichtung dieser Dateien startet `python experimente.py` die Experimente E1–E4;
+deren Ergebnisse bleiben lokal unter `ergebnisse/echt/`.
+
+Die Labels im Beta-Export sind lokale Berliner Zeit, Sensorzeitstempel sind Unix-Zeit. Der Loader rechnet
+Labels daher explizit nach UTC um. Für einen einheitlichen Personenvergleich nutzt die aktuelle Konfiguration
+linkes Handgelenk, rechten Oberschenkel und Torso. Das rechte Handgelenk ist in zwei Sessions nur wenige
+Sekunden aufgezeichnet und wird deshalb für alle Sessions weggelassen. Event-Punktlabels werden nicht als
+Aktivitätsintervalle behandelt.
 
 ## Experimente
 
@@ -84,7 +97,7 @@ Projektfreigabe und Einwilligung (Pipeline, Abschnitt 10).
 
 ```
 config.py            alle Einstellungen
-laden.py             Dateien finden, lesen, Qualitätsbericht, synchronisieren
+laden.py             Kursformat und raw_data-Sessions lesen, Qualitätsbericht, synchronisieren
 fenster.py           Clips, Fenster, Block-Split, Cross-Activity-Split, Leakage-Prüfung
 merkmale.py          Merkmale pro Fenster
 modelle.py           Modelle, Clip-Entscheidung, Bewertung

@@ -77,13 +77,48 @@ def confusion_matrix(vorhersagen, titel, datei):
 
 def main():
     demo = "--demo" in sys.argv
+    e0 = "--e0" in sys.argv
     ordner = config.DEMO_ORDNER if demo else config.DATEN_ORDNER
-    ziel = Path(config.ERGEBNIS_ORDNER) / ("demo" if demo else "echt")
+    ziel = Path(config.ERGEBNIS_ORDNER) / ("demo" if demo else "e0_raw_data" if e0 else "echt")
     ziel.mkdir(parents=True, exist_ok=True)
 
     # --- Schritte 1-3: laden, prüfen, Fenster, Merkmale ---------------------------------------
     trials, bericht = lade_trials(ordner)
     bericht.round(3).to_csv(ziel / "qualitaet.csv", index=False)
+    if e0:
+        segment_qc = bericht.attrs.get("segment_qc", pd.DataFrame())
+        segment_qc.to_csv(ziel / "segmente.csv", index=False)
+        recordings = pd.DataFrame([{
+            "trial": t["id"], "person": t["person"], "aktivitaet": t["aktivitaet"],
+            "datum": t["datum"], "dauer_s": len(t["daten"]) / config.FS,
+            "kanaele": t["daten"].shape[1],
+        } for t in trials])
+        recordings.to_csv(ziel / "recordings.csv", index=False)
+        X, info = schneide_fenster(trials)
+        coverage = (recordings.groupby("aktivitaet").agg(
+            trials=("trial", "count"), personen=("person", "nunique"),
+            dauer_s=("dauer_s", "sum")).reset_index())
+        coverage.to_csv(ziel / "abdeckung_aktivitaeten.csv", index=False)
+        windows = (info.groupby("aktivitaet").agg(
+            fenster=("aktivitaet", "size"), personen=("person", "nunique"),
+            clips=("clip_id", "nunique")).reset_index())
+        windows.to_csv(ziel / "fenster_aktivitaeten.csv", index=False)
+        with open(ziel / "protokoll.txt", "w", encoding="utf-8") as f:
+            f.write(f"Datenquelle: {ordner}\n")
+            f.write(f"Geladene Aktivitätssegmente: {len(trials)}\n")
+            f.write(f"Personen: {recordings.person.nunique()}\n")
+            f.write(f"Aktivitäten: {recordings.aktivitaet.nunique()}\n")
+            f.write(f"Fenster: {len(info)}\n")
+            f.write(f"Sensoren: {', '.join(config.RAW_SENSOREN)}\n")
+            if len(segment_qc):
+                f.write("\nSegmentstatus:\n")
+                f.write(segment_qc.status.value_counts(dropna=False).to_string())
+                f.write("\n\nAusgeschlossene Segmente nach Grund:\n")
+                ausgeschlossen = segment_qc[segment_qc.status != "geladen"]
+                f.write(ausgeschlossen.grund.value_counts(dropna=False).to_string())
+        print(f"E0 fertig: {len(trials)} Segmente, {len(info)} Fenster, "
+              f"{recordings.person.nunique()} Personen. Bericht: {ziel}/protokoll.txt")
+        return
     X, info = schneide_fenster(trials)
     kanaele = list(trials[0]["daten"].columns)
     merkmale = berechne_merkmale(X, kanaele, "alle")
@@ -111,6 +146,11 @@ def main():
         for modell in config.MODELLE:
             ergebnis, vorhersagen = bewerte(modell, mm, inf, folds)
             zeilen.append({"daten": daten_name, "modell": modell, **zusammenfassen(ergebnis)})
+            vorhersage_datei = vorhersagen.copy()
+            vorhersage_datei["richtig"] = vorhersage_datei.wahr == vorhersage_datei.vorhergesagt
+            daten_slug = "gehen" if daten_name == "nur Gehen" else "alle_aktivitaeten"
+            modell_slug = modell.lower().replace(" ", "_")
+            vorhersage_datei.to_csv(ziel / f"e1_vorhersagen_{daten_slug}_{modell_slug}.csv", index=False)
             if modell == "Random Forest" and daten_name == "nur Gehen":
                 confusion_matrix(vorhersagen, "Random Forest, Gehen, alle Folds", ziel / "e1_confusion_rf.png")
                 bericht_pro_person = classification_report(vorhersagen.wahr, vorhersagen.vorhergesagt,

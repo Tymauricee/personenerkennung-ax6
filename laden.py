@@ -98,8 +98,13 @@ def _finde_achse(spalten, art, achse, nur_eine_art):
     (z. B. Mbient-Export, getrennt in acc und gyr) auch "x-axis (g)".
     """
     for spalte in spalten:
-        name = re.sub(r"\(.*?\)|[^a-z]", "", spalte.lower())   # "acc_x (g)" -> "accx"
-        if name in (art + achse, art[0] + achse) or (name.startswith(art) and name.endswith(achse)):
+        ohne_einheit = re.sub(r"\(.*?\)", "", spalte.lower())
+        ohne_einheit = re.sub(r"[_\s-](g|m/s2|m/s\^2|dps|deg/s|rad/s)$", "", ohne_einheit)
+        name = re.sub(r"[^a-z]", "", ohne_einheit)   # "acc_x_g" -> "accx", "gyro_x_dps" -> "gyrox"
+        prefixes = (art, "gyro") if art == "gyr" else (art,)
+        if (name in (art + achse, art[0] + achse) or
+                any(name in (prefix + achse, prefix[0] + achse) or
+                    (name.startswith(prefix) and name.endswith(achse)) for prefix in prefixes)):
             return spalte
         if nur_eine_art and name in (achse, achse + "axis"):
             return spalte
@@ -170,6 +175,165 @@ def synchronisiere(streams, fs=config.FS, max_luecke_s=config.MAX_LUECKE_S):
     return pd.DataFrame(ergebnis)
 
 
+RAW_POSITIONEN = {
+    "left_wrist": "wrist-left",
+    "right_wrist": "wrist-right",
+    "right_thigh": "thigh-right",
+    "torso": "torso",
+}
+
+
+def _label_zeitpunkt_utc(wert):
+    """labels.csv enthält Berliner Lokalzeit ohne Zeitzonen-Suffix; Sensorzeit ist Unix/UTC."""
+    zeit = pd.Timestamp(wert)
+    if zeit.tzinfo is None:
+        zeit = zeit.tz_localize(config.LABEL_ZEITZONE, ambiguous="raise", nonexistent="raise")
+    return zeit.tz_convert("UTC").timestamp()
+
+
+def _lade_raw_data(ordner, fs=config.FS, max_luecke_s=config.MAX_LUECKE_S,
+                   rand_s=config.RAND_S):
+    """Lädt die Session-Ordner aus data/raw_data direkt anhand labels.csv.
+
+    Aktivitätsintervalle werden auf die gemeinsame Abdeckung der ausgewählten Sensoren
+    geschnitten. Event-Zeilen bleiben für Personenerkennung außen vor. Sensorpositionen sind
+    über den Dateinamen benannt; Acc und Gyro werden als getrennte Streams synchronisiert.
+    """
+    root = Path(ordner)
+    sensor_namen = list(config.RAW_SENSOREN)
+    positionen = {pos: name for pos, name in RAW_POSITIONEN.items() if name in sensor_namen}
+    if not positionen:
+        raise ValueError("config.RAW_SENSOREN enthält keine bekannte Position")
+
+    qualitaetszeilen, segmentzeilen, trials = [], [], []
+    session_dirs = sorted(p for p in root.iterdir() if p.is_dir() and
+                          list(p.glob("*_labels.csv")))
+    if not session_dirs:
+        raise FileNotFoundError(f"Keine Session-Ordner mit *_labels.csv in '{root}' gefunden")
+
+    for session_dir in session_dirs:
+        session_name = session_dir.name
+        match = re.match(r"(?P<datum>\d{8})_(?P<person>P\d+)_(?P<session>S\d+)_", session_name)
+        if not match:
+            segmentzeilen.append({"session": session_name, "status": "übersprungen",
+                                  "grund": "Ordnername folgt nicht YYYYMMDD_Pxx_Sxx_..."})
+            continue
+        label_datei = next(session_dir.glob("*_labels.csv"))
+        labels = pd.read_csv(label_datei)
+        erforderlich = {"label", "type", "start_time", "end_time"}
+        if not erforderlich.issubset(labels.columns):
+            raise ValueError(f"{label_datei.name}: Labelspalten fehlen: {sorted(erforderlich - set(labels.columns))}")
+
+        streams = []
+        startpunkte, endpunkte = [], []
+        for position, sensor_name in positionen.items():
+            for source_kind, kind in (("acc", "acc"), ("gyro", "gyr")):
+                path = session_dir / f"{session_name}_{position}_{source_kind}.csv"
+                if not path.is_file():
+                    qualitaetszeilen.append({"session": session_name, "sensor": sensor_name,
+                                             "kanal": kind, "datei": path.name,
+                                             "status": "fehlt"})
+                    continue
+                werte = lies_datei(path, kind)
+                if len(werte) < 2:
+                    qualitaetszeilen.append({"session": session_name, "sensor": sensor_name,
+                                             "kanal": kind, "datei": path.name,
+                                             "status": "zu wenige Messpunkte"})
+                    continue
+                q = qualitaet(werte, max_luecke_s)
+                qualitaetszeilen.append({"session": session_name, "sensor": sensor_name,
+                                         "kanal": kind, "datei": path.name,
+                                         "status": "geladen", **q})
+                startpunkte.append(float(werte.zeit.iloc[0]))
+                endpunkte.append(float(werte.zeit.iloc[-1]))
+                streams.append((sensor_name, kind, werte))
+
+        erwartete_streams = len(positionen) * 2
+        if len(streams) != erwartete_streams:
+            segmentzeilen.append({"session": session_name, "status": "übersprungen",
+                                  "grund": f"Sensorstreams fehlen: {len(streams)}/{erwartete_streams}"})
+            continue
+        gemeinsame_start = max(startpunkte)
+        gemeinsame_ende = min(endpunkte)
+
+        aktivitaeten = labels[labels["type"].astype(str).str.lower().eq("activity")]
+        for nr, (_, label) in enumerate(aktivitaeten.iterrows(), start=1):
+            basis = {"session": session_name, "person": match["person"],
+                     "aktivitaet": str(label["label"]), "label_nr": nr,
+                     "dauer_label_s": float(label.get("duration_s", np.nan))}
+            try:
+                label_start = _label_zeitpunkt_utc(label["start_time"])
+                label_ende = _label_zeitpunkt_utc(label["end_time"])
+            except (TypeError, ValueError):
+                segmentzeilen.append({**basis, "status": "übersprungen", "grund": "Labelzeit fehlt/ungültig"})
+                continue
+            if not np.isfinite(label_start) or not np.isfinite(label_ende) or label_ende <= label_start:
+                segmentzeilen.append({**basis, "status": "übersprungen", "grund": "Labelintervall ungültig"})
+                continue
+
+            start = max(label_start, gemeinsame_start)
+            ende = min(label_ende, gemeinsame_ende)
+            dauer = max(0.0, ende - start)
+            abdeckung = dauer / (label_ende - label_start)
+            if abdeckung < 0.95:
+                segmentzeilen.append({**basis, "dauer_verfuegbar_s": round(dauer, 3),
+                                      "abdeckung": round(abdeckung, 4), "status": "übersprungen",
+                                      "grund": "weniger als 95% Sensorabdeckung"})
+                continue
+            if dauer < config.MIN_RAW_TRIAL_S:
+                segmentzeilen.append({**basis, "dauer_verfuegbar_s": round(dauer, 3),
+                                      "abdeckung": round(abdeckung, 4), "status": "übersprungen",
+                                      "grund": f"kürzer als {config.MIN_RAW_TRIAL_S:g} s für Clips/Fenster"})
+                continue
+
+            zugeschnitten = []
+            for sensor_name, kind, werte in streams:
+                ausschnitt = werte[(werte.zeit >= start) & (werte.zeit <= ende)].copy()
+                if len(ausschnitt) < 2:
+                    zugeschnitten = []
+                    break
+                zugeschnitten.append((sensor_name, ausschnitt))
+            if len(zugeschnitten) != erwartete_streams:
+                segmentzeilen.append({**basis, "dauer_verfuegbar_s": round(dauer, 3),
+                                      "abdeckung": round(abdeckung, 4), "status": "übersprungen",
+                                      "grund": "zu wenige Samples im Labelintervall"})
+                continue
+            try:
+                daten = synchronisiere(zugeschnitten, fs, max_luecke_s)
+            except ValueError as fehler:
+                segmentzeilen.append({**basis, "dauer_verfuegbar_s": round(dauer, 3),
+                                      "abdeckung": round(abdeckung, 4), "status": "übersprungen",
+                                      "grund": str(fehler)})
+                continue
+            rand = int(rand_s * fs)
+            if rand:
+                daten = daten.iloc[rand:len(daten) - rand].reset_index(drop=True)
+            if len(daten) < int(config.N_CLIPS * config.FENSTER_S * fs):
+                segmentzeilen.append({**basis, "dauer_verfuegbar_s": round(dauer, 3),
+                                      "abdeckung": round(abdeckung, 4), "status": "übersprungen",
+                                      "grund": "nach Randbeschnitt zu kurz für fünf Fensterblöcke"})
+                continue
+
+            activity = str(label["label"])
+            trial_id = f"{match['datum']}_{match['person']}_{match['session']}_{activity}_{nr:02d}"
+            trials.append({"id": trial_id, "person": match["person"], "aktivitaet": activity,
+                           "datum": match["datum"], "daten": daten})
+            segmentzeilen.append({**basis, "dauer_verfuegbar_s": round(dauer, 3),
+                                  "dauer_nach_rand_s": round(len(daten) / fs, 3),
+                                  "abdeckung": round(abdeckung, 4), "status": "geladen", "grund": ""})
+
+    if not trials:
+        gr = pd.DataFrame(segmentzeilen).get("grund", pd.Series(dtype=str)).value_counts().head(5).to_dict()
+        raise ValueError(f"Keine ausreichend langen, vollständig gelabelten Aktivitätsintervalle geladen. "
+                         f"Häufigste Ausschlussgründe: {gr}")
+    kanaele = sorted(set.intersection(*(set(t["daten"].columns) for t in trials)))
+    for trial in trials:
+        trial["daten"] = trial["daten"][kanaele]
+    bericht = pd.DataFrame(qualitaetszeilen)
+    bericht.attrs["segment_qc"] = pd.DataFrame(segmentzeilen)
+    return trials, bericht
+
+
 def lade_trials(ordner, sensoren=config.SENSOREN, stufe=config.STUFE, fs=config.FS,
                 max_luecke_s=config.MAX_LUECKE_S, rand_s=config.RAND_S):
     """Lädt alle HAR-Trials eines Ordners.
@@ -179,6 +343,8 @@ def lade_trials(ordner, sensoren=config.SENSOREN, stufe=config.STUFE, fs=config.
                (Tabelle: eine Zeile pro 1/fs Sekunde, eine Spalte pro Kanal)
       bericht  Datenqualitätsbericht mit einer Zeile pro Datei
     """
+    if any(Path(ordner).glob("*/*_labels.csv")):
+        return _lade_raw_data(ordner, fs, max_luecke_s, rand_s)
     dateien = finde_dateien(ordner, stufe)
     if sensoren is None:
         # nur Sensoren, die in jedem Trial vorkommen (Pipeline: alle Streams müssen da sein)
