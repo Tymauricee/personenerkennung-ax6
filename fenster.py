@@ -67,8 +67,8 @@ def segment_folds(info, n_folds=config.N_SEGMENT_FOLDS, gap_s=config.GAP_S):
     """Haupt-Split (Leave-one-segment-out).
 
     Fold k: Test ist die k-te Strecke (Segment) jeder Person, Training sind alle anderen Strecken.
-    Zwischen zwei Gehstrecken einer Session liegen andere Aktivitäten (mindestens 17 s), Training
-    und Test stammen also aus zeitlich getrennten Teilen der Messung.
+    Zwischen zwei Gehstrecken einer Session liegen andere Aktivitäten (Fenster mindestens 22 s
+    auseinander), Training und Test stammen also aus zeitlich getrennten Teilen der Messung.
     """
     folds = []
     for k in range(1, n_folds + 1):

@@ -1,4 +1,4 @@
-Lauf: 2026-12-06 19:48   Daten: data_demo
+Lauf: 2026-12-28 15:26   Daten: data_demo
 15 Sessions, 150 Segmente, 15 von 15 Personen mit vollständigen Fenstern (ohne: -)
 338 Clips, 1188 Fenster, 192 Merkmale, Positionen: ['left_wrist', 'right_wrist', 'torso', 'right_thigh']
 fs=50 Hz, Fenster=3.0 s, Schritt=1.5 s, Gap=3.0 s, Clips pro Segment=3, Rand=2.0 s, Segment-Folds=3, Seed=42

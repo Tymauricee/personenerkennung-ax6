@@ -31,5 +31,7 @@ GAP_S = 3.0          # Mindestabstand Training/Test, mindestens eine Fensterlän
 HAUPT_AKTIVITAET = "walking"
 N_SEGMENT_FOLDS = 3  # jede Person hat mindestens 3 Gehstrecken -> 3 Folds
 MODELLE = ["Mehrheit", "Entscheidungsbaum", "KNN", "SVM", "Random Forest"]
+DREHWINKEL = range(0, 50, 5)   # E6: so weit werden die Sensoren im Test verdreht (0 bis 45 Grad)
+N_DREHUNGEN = 10     # E6: so viele zufällige Richtungen pro Winkel
 SEED = 42            # fester Zufallswert, damit jeder Lauf dieselben Zahlen liefert
 ERGEBNIS_ORDNER = "ergebnisse"

@@ -1,4 +1,4 @@
-"""Führt die Experimente E1 bis E4 aus und speichert Tabellen und Grafiken.
+"""Führt die Experimente E1 bis E6 aus und speichert Tabellen und Grafiken.
 
     python experimente.py          echte Daten aus config.DATEN_ORDNER -> ergebnisse/echt/
     python experimente.py --demo   künstliche Daten (vorher: python beispieldaten.py) -> ergebnisse/demo/
@@ -8,6 +8,7 @@ E2  Wie stark hängt das Ergebnis vom Split ab?             (falscher Split bis 
 E3  Erkennt das Modell die Person oder nur die Sensorlage? (Merkmalssätze)
 E4  Welche Sensorposition verrät die Person am besten?
 E5  Erkennt das Modell eine Person an einem anderen Tag wieder? (Personen mit zwei Sitzungen)
+E6  Gleicher Gang, aber die Sensoren sitzen im Test anders: Was bleibt übrig? (Dreh-Test)
 """
 import sys
 import textwrap
@@ -19,14 +20,15 @@ matplotlib.use("Agg")                      # Grafiken nur als Datei speichern, k
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.metrics import ConfusionMatrixDisplay, classification_report
+from scipy.spatial.transform import Rotation
+from sklearn.metrics import ConfusionMatrixDisplay, classification_report, f1_score
 
 import config
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
                      segment_folds, sitzungs_folds, zufalls_folds)
 from laden import lade_segmente
 from merkmale import berechne_merkmale
-from modelle import bewerte, zusammenfassen
+from modelle import bewerte, clip_entscheidung, erstelle_modell, zusammenfassen
 
 FARBEN = ["#2b6cb0", "#dd6b20", "#718096"]   # blau, orange, grau
 CROSS = "andere Aktivitäten -> Gehen"
@@ -186,6 +188,8 @@ def main():
                    zufall=zufall)
 
     e5_neuer_messtag(ordner, segmente, X, info, kanaele, ziel)
+    e5_zurueckgedreht(X[gehen], info_g, kanaele, ziel)
+    e6_dreh_test(X[gehen], info_g, kanaele, ziel)
     print(f"Fertig. Ergebnisse in {ziel}/")
 
 
@@ -239,6 +243,114 @@ def e5_neuer_messtag(ordner, segmente, X, info, kanaele, ziel):
                   f"(Top 3: {z['top3_neuer_tag']:.0%})   gleicher Tag {z['treffer_gleicher_tag']:.0%}")
     pd.DataFrame(zeilen).round(3).to_csv(ziel / "e5_neuer_messtag.csv", index=False)
     pd.DataFrame(pro_person).to_csv(ziel / "e5_pro_person.csv", index=False)
+
+
+def drehe(X, zeilen, kanaele, pos, drehung):
+    """Dreht den Sensor pos in den Fenstern zeilen am Computer (Beschleunigung und Drehrate). Ändert X."""
+    for art in ("acc", "gyro"):
+        achsen = [kanaele.index(f"{pos}_{art}_{achse}") for achse in "xyz"]
+        X[np.ix_(zeilen, np.arange(X.shape[1]), achsen)] = (
+            X[zeilen][:, :, achsen] @ drehung.as_matrix().T.astype(X.dtype))
+
+
+def sensorlage(X, zeilen, kanaele, pos):
+    """Lage eines Sensors beim Gehen als zwei Richtungen im Koordinatensystem des Sensors:
+    wo die Schwerkraft hinzeigt und um welche Achse das Körperteil schwingt."""
+    acc, gyro = [X[zeilen][:, :, [kanaele.index(f"{pos}_{art}_{achse}") for achse in "xyz"]].reshape(-1, 3)
+                 for art in ("acc", "gyro")]
+    schwere = acc.mean(axis=0)
+    gyro = gyro - gyro.mean(axis=0)
+    schwung = np.linalg.eigh(gyro.T @ gyro)[1][:, -1]          # Richtung der stärksten Drehung
+    schwung = schwung * np.sign(((gyro @ schwung) ** 3).mean())  # Vorwärtsschwung zeigt immer gleich herum
+    return np.array([schwere / np.linalg.norm(schwere), schwung])
+
+
+def e5_zurueckgedreht(X, info, kanaele, ziel, pos="right_thigh"):
+    """Diagnose zu E5: Saß der Oberschenkel-Sensor am anderen Messtag verdreht? Und was passiert,
+    wenn wir die Testdaten am Computer in die Lage vom Trainingstag zurückdrehen?
+
+    Das ist kein fairer Test, denn zum Zurückdrehen muss man die Person schon kennen. Es zeigt nur,
+    ob ein Fehler am Sitz des Sensors lag.
+    """
+    folds = sitzungs_folds(info)
+    if not folds or f"{pos}_acc_x" not in kanaele:
+        return
+    zeilen = []
+    for train, test in folds:
+        X_neu = X.copy()
+        winkel = {}
+        for session in info.session.iloc[test].unique():
+            hier = np.flatnonzero(info.session == session)
+            anderer_tag = np.flatnonzero((info.person == info.person.iloc[hier[0]]) & (info.session != session))
+            drehung, _ = Rotation.align_vectors(sensorlage(X, anderer_tag, kanaele, pos),
+                                                sensorlage(X, hier, kanaele, pos))
+            winkel[session] = np.degrees(drehung.magnitude())
+            drehe(X_neu, hier, kanaele, pos, drehung)
+        session_von = info.groupby("clip_id").session.first()
+        treffer = {}
+        for name, daten in [("vorher", X), ("zurueckgedreht", X_neu)]:
+            _, v = bewerte("Random Forest", berechne_merkmale(daten, kanaele), info, [(train, test)])
+            treffer[name] = (v.wahr == v.vorhergesagt).groupby(v.clip_id.map(session_von).to_numpy()).agg(["sum", "size"])
+        for session, grad in winkel.items():
+            zeilen.append({"test_sitzung": session, "verdreht_grad": grad,
+                           "clips": treffer["vorher"].loc[session, "size"],
+                           "richtig_vorher": treffer["vorher"].loc[session, "sum"],
+                           "richtig_zurueckgedreht": treffer["zurueckgedreht"].loc[session, "sum"]})
+    tabelle = pd.DataFrame(zeilen)
+    tabelle.round(1).to_csv(ziel / "e5_zurueckgedreht.csv", index=False)
+    summe = tabelle[["clips", "richtig_vorher", "richtig_zurueckgedreht"]].sum()
+    print(f"E5  Sensor {pos} zurückgedreht: {summe.richtig_zurueckgedreht / summe.clips:.0%} statt "
+          f"{summe.richtig_vorher / summe.clips:.0%} der Clips erkannt")
+
+
+def e6_dreh_test(X, info, kanaele, ziel):
+    """E6: Dreh-Test (Random Forest, Gehen, Segment-Split).
+
+    Trainiert wird wie immer. Nur im Test drehen wir jeden Sensor am Computer um einen festen Winkel
+    in eine zufällige Richtung, so als hätte man ihn neu und etwas anders angelegt. Der Gang ist exakt
+    derselbe. Wird das Ergebnis trotzdem schlechter, erkennt das Modell den Sitz und nicht nur den Gang.
+    Die Beträge ändern sich beim Drehen nicht, ihr Ergebnis muss gleich bleiben.
+    """
+    folds = segment_folds(info)
+    positionen = [p for p in config.POSITIONEN if f"{p}_acc_x" in kanaele]
+    saetze = ["alle", "nur_mittelwerte", "nur_betraege"]
+    modelle = {}
+    for satz in saetze:
+        merkmale = berechne_merkmale(X, kanaele, satz)
+        modelle[satz] = [erstelle_modell("Random Forest").fit(merkmale.iloc[train], info.person.iloc[train])
+                         for train, _ in folds]
+    zeilen = []
+    for grad in config.DREHWINKEL:
+        for wiederholung in range(1 if grad == 0 else config.N_DREHUNGEN):
+            rng = np.random.default_rng(config.SEED + wiederholung)
+            X_neu = X.copy()
+            for session in info.session.unique():              # ein Sensor wird pro Sitzung einmal angelegt
+                hier = np.flatnonzero(info.session == session)
+                for pos in positionen:
+                    richtung = rng.normal(size=3)
+                    richtung /= np.linalg.norm(richtung)
+                    drehe(X_neu, hier, kanaele, pos, Rotation.from_rotvec(np.radians(grad) * richtung))
+            for satz in saetze:
+                merkmale = berechne_merkmale(X_neu, kanaele, satz)
+                for modell, (_, test) in zip(modelle[satz], folds):
+                    clips = info.clip_id.iloc[test]
+                    vorher = clip_entscheidung(modell.predict_proba(merkmale.iloc[test]), clips, modell.classes_)
+                    wahr = info.iloc[test].groupby("clip_id").person.first().loc[vorher.index]
+                    zeilen.append({"grad": grad, "merkmale": satz, "f1_clip": f1_score(
+                        wahr, vorher, average="macro", labels=sorted(wahr.unique()), zero_division=0)})
+    e6 = pd.DataFrame(zeilen).groupby(["merkmale", "grad"]).f1_clip.agg(["mean", "std"]).reset_index()
+    e6.round(3).to_csv(ziel / "e6_dreh_test.csv", index=False)
+    ax = e6.pivot(index="grad", columns="merkmale", values="mean")[saetze].plot(
+        marker="o", color=FARBEN, figsize=(9, 4.5))
+    ax.set(ylim=(0, 1.05), ylabel="Macro-F1 pro Clip", xlabel="Sensoren im Test verdreht um (Grad)",
+           title="E6: Gleicher Gang, anderer Sensorsitz (Random Forest)")
+    ax.grid(axis="y", alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(ziel / "e6_dreh_test.png", dpi=150)
+    plt.close()
+    for satz in saetze:
+        werte = e6[e6.merkmale == satz]
+        print(f"E6  {satz:16s} " + "  ".join(f"{g}°: {m:.2f}" for g, m in zip(werte.grad, werte["mean"])))
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from scipy.spatial.transform import Rotation
 
 import beispieldaten
 import config
+from experimente import drehe
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
                      segment_folds, sitzungs_folds, zufalls_folds)
 from laden import SESSION, lade_segmente
@@ -149,3 +150,30 @@ def test_sperrliste_macht_zeitraum_ungueltig(daten):
     _, info = schneide_fenster(segmente)
     assert "P01" not in set(info.person)                         # alle Fenster von P01 verworfen
     assert {"P02", "P04"} <= set(info.person)
+
+
+def test_dreh_test_aendert_nur_den_sitz(daten):
+    """E6: Beim Drehen eines Sensors ändern sich seine Achsen, aber nicht die Beträge."""
+    _, _, _, X, info, kanaele = daten
+    X_neu = X.copy()
+    drehe(X_neu, np.arange(len(X)), kanaele, "right_thigh", Rotation.from_euler("xyz", [20, 30, 40], degrees=True))
+    vorher, nachher = (berechne_merkmale(x, kanaele, "nur_betraege") for x in (X, X_neu))
+    assert np.allclose(vorher, nachher, rtol=1e-3, atol=1e-3)
+    geaendert = [k for j, k in enumerate(kanaele) if not np.allclose(X[:, :, j], X_neu[:, :, j])]
+    assert set(geaendert) == {k for k in kanaele if k.startswith("right_thigh")}
+
+
+def test_nachbarn_und_vertausch_test():
+    """UMAP-Karte: Beide Messungen erkennen eine klare Struktur und melden bei Zufall keine."""
+    from umap_karte import nachbarn_gleich, vertausch_test
+    rng = np.random.default_rng(0)
+    gruppe = np.repeat([0, 1], 60)
+    Z = rng.normal(size=(120, 5)) + 10 * gruppe[:, None]
+    assert nachbarn_gleich(Z, gruppe, np.arange(120)) == 1.0
+    assert 0.3 < nachbarn_gleich(rng.normal(size=(120, 5)), gruppe, np.arange(120)) < 0.7
+    personen = np.repeat([f"P{i:02d}" for i in range(20)], 5)
+    groesse = pd.Series(np.arange(20.0), index=[f"P{i:02d}" for i in range(20)])
+    verlauf = np.repeat(np.arange(20.0), 5)[:, None] + rng.normal(scale=0.1, size=(100, 1))
+    rho, p, n = vertausch_test(verlauf, personen, groesse, n=199)
+    assert n == 20 and rho > 0.9 and p < 0.01
+    assert vertausch_test(rng.normal(size=(100, 3)), personen, groesse, n=199)[1] > 0.05

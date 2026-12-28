@@ -5,14 +5,14 @@ Die Kernpunkte sind Stichworte, kein Text zum Auswendiglernen. Im Fachgespräch 
 erklären und im Code zeigen könnt. Am besten fragt ihr euch gegenseitig ab.
 
 Die Abschnittsnummern beziehen sich auf die Projektpipeline des Kurses. Die Zahlen stammen aus dem
-Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, liegt nur lokal).
+Lauf auf dem Beta-Datensatz vom 11.12.2026 (26 Sessions, `ergebnisse/echt/`, liegt nur lokal).
 
 ---
 
 ## A. Forschungsfrage und Einordnung
 
 **1. Was ist eure Forschungsfrage?**
-- Geschlossene Menge bekannter Personen (Beta: 20 Personen, 18 davon mit allen vier Sensoren). Eingabe: ein Gehen-Clip mit vier Sensoren (beide Handgelenke, Torso, rechter Oberschenkel). Ausgabe: die Personen-ID.
+- Geschlossene Menge bekannter Personen (Beta: 23 Personen, 22 davon mit allen vier Sensoren). Eingabe: ein Gehen-Clip mit vier Sensoren (beide Handgelenke, Torso, rechter Oberschenkel). Ausgabe: die Personen-ID.
 - Zweiter Teil: Wie viel davon ist wirklich die Person, wie viel nur dieselbe Session oder derselbe Sensorsitz?
 
 **2. Warum ist das kein Sicherheitssystem?**
@@ -20,9 +20,9 @@ Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, lieg
 - Wenige Personen, pro Person eine Messung, kleine Datenmenge. Die Pipeline nennt es ausdrücklich explorativ (Abschnitt 1).
 
 **3. Was ist die größte Schwäche eurer Daten?**
-- Pro Person eine Session: Die Sensoren wurden nur einmal angelegt. Training und Test stammen aus verschiedenen Gehstrecken, aber aus derselben Session.
-- Das Modell kann deshalb den Sensorsitz lernen statt des Gangs (Session-Risiko, Abschnitt 7). Der Lage-Test (E3) zeigt, dass das tatsächlich passiert.
-- Was eigentlich nötig wäre: mehrere Personen an einem zweiten Tag messen. Eine Person ist im Beta-Datensatz zweimal dabei; ihre zweite Session wurde nicht wiedererkannt (siehe 35).
+- Fast jede Person hat nur eine Session: Die Sensoren wurden nur einmal angelegt. Training und Test stammen aus verschiedenen Gehstrecken, aber aus derselben Session.
+- Das Modell kann deshalb den Sensorsitz lernen statt des Gangs (Session-Risiko, Abschnitt 7). Der Lage-Test (E3) und der Dreh-Test (E6) zeigen, dass das tatsächlich passiert.
+- Was eigentlich nötig wäre: viele Personen an mehreren Tagen messen. Im Beta-Datensatz haben nur zwei Personen zwei vollständige Messtage (E5, siehe 36).
 
 ## B. Daten und Vorverarbeitung (`laden.py`)
 
@@ -43,7 +43,7 @@ Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, lieg
 
 **7. Was passiert mit Datenlücken und fehlenden Sensoren?**
 - Lücken über 0,1 s werden nicht überbrückt, dort steht NaN (Abschnitt 4: Lücken nicht unbemerkt interpolieren). Dasselbe gilt vor dem Start und nach dem Ende einer Sensordatei.
-- Fenster mit NaN werden verworfen (`schneide_fenster`). Bei zwei Personen war der Akku am rechten Handgelenk leer; mit allen vier Sensoren haben sie keine vollständigen Fenster und fallen heraus (18 statt 20 Personen). Mit `POSITIONEN` ohne `right_wrist` wären sie dabei.
+- Fenster mit NaN werden verworfen (`schneide_fenster`). In zwei Sessions hat der Sensor am rechten Handgelenk nach Sekunden aufgehört, sie haben mit allen vier Sensoren keine vollständigen Fenster. Eine der beiden Personen hat eine zweite, vollständige Session, die andere fällt heraus (22 statt 23 Personen). Mit `POSITIONEN` ohne `right_wrist` wäre sie dabei.
 
 **8. Welche Qualitätsprüfungen macht ihr?**
 - Pro Sensordatei: Dauer, effektive Abtastrate, Lücken, ob der Sensor vor dem Ende der Session aufhört (`endet_zu_frueh_s`), Median des Betrags (Beschleunigung: etwa 1 g).
@@ -69,8 +69,8 @@ Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, lieg
 - Bei überlappenden Fenstern: Verteilt man sie zufällig, liegen fast identische Fenster in Training und Test. Das Modell erkennt dann Daten wieder, statt zu verallgemeinern.
 
 **13. Wie funktioniert euer Segment-Split?**
-- Jede Person geht in ihrer Session drei- bis viermal. In Fold k ist die k-te Gehstrecke jeder Person der Test, alle anderen Gehstrecken sind Training (`segment_folds`). 3 Folds, weil jede Person mindestens 3 Gehstrecken hat; eine vierte Strecke ist immer Training.
-- Zwischen zwei Gehstrecken liegen andere Aktivitäten, mindestens 17 s. Training und Test kommen also aus zeitlich getrennten Teilen der Messung.
+- Jede Person geht in ihrer Session mindestens dreimal. In Fold k ist die k-te Gehstrecke jeder Person der Test, alle anderen Gehstrecken sind Training (`segment_folds`). 3 Folds, weil jede Person mindestens 3 Gehstrecken hat; weitere Strecken sind immer Training.
+- Zwischen zwei Gehstrecken liegen andere Aktivitäten, Trainings- und Testfenster sind mindestens 22 s auseinander. Training und Test kommen also aus zeitlich getrennten Teilen der Messung.
 
 **14. Und der Block-Split?**
 - Vergleich in E2: In Fold k ist Clip k jeder Gehstrecke der Test (`block_folds`). Training und Test stammen aus derselben Strecke; das ist leichter und weniger ehrlich als der Segment-Split.
@@ -147,8 +147,8 @@ Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, lieg
 - Gemittelt wird über die Personen, die im jeweiligen Fold getestet werden: Nicht jede Person hat in jedem Fold eine Teststrecke.
 
 **31. Wo liegt das Zufallsniveau?**
-- Bei n Personen etwa 1/n, bei 18 Personen also 5,6 %. Die gestrichelte Linie in den Grafiken.
-- Die Mehrheits-Baseline sagt immer dieselbe Person: Accuracy etwa so groß wie deren Anteil (9,6 %), Macro-F1 fast 0 (0,011).
+- Bei n Personen etwa 1/n, bei 22 Personen also 4,5 %. Die gestrichelte Linie in den Grafiken.
+- Die Mehrheits-Baseline sagt immer dieselbe Person: Accuracy etwa so groß wie deren Anteil (7,9 %), Macro-F1 fast 0 (0,008).
 
 **32. Was sagt Mittelwert ± Standardabweichung über die Folds?**
 - 3 Folds ergeben 3 Ergebnisse; die Streuung zeigt, wie stabil das Ergebnis ist (Abschnitt 5).
@@ -160,31 +160,43 @@ Lauf auf dem Beta-Datensatz vom 6.12.2026 (21 Sessions, `ergebnisse/echt/`, lieg
 ## G. Ergebnisse und Grenzen
 
 **34. Was ist euer wichtigstes Ergebnis?**
-- Innerhalb einer Session lassen sich Personen beim Gehen sehr gut erkennen: Macro-F1 pro Clip 0,97 (KNN), 0,94 (Random Forest, SVM) mit dem Segment-Split (E1).
-- Ein großer Teil davon ist der Sensorsitz: Nur mit den Achsen-Mittelwerten sind es schon 0,89; nur mit den drehungsunabhängigen Beträgen 0,68 (E3). Im Gang steckt also echte Information, aber deutlich weniger, als die 0,94 vermuten lassen.
-- Kein einzelner Sensor reicht an alle vier heran: einzeln 0,71 bis 0,82 (rechtes Handgelenk am besten), zusammen 0,94 (E4). Der Oberschenkelsensor ist in 7 von 21 Sessions verrutscht; das drückt seinen Wert.
+- Innerhalb einer Session lassen sich Personen beim Gehen sehr gut erkennen: Macro-F1 pro Clip 0,97 (KNN), 0,94 (Random Forest), 0,93 (SVM), 0,78 (Entscheidungsbaum) mit dem Segment-Split (E1).
+- Das Modell achtet dabei stark auf den Sensorsitz: Verdreht man die Sensoren im Test am Computer nur um 20°, fällt der Random Forest von 0,94 auf 0,37, obwohl der Gang exakt derselbe ist (E6).
+- Nur mit den Achsen-Mittelwerten sind es schon 0,89, nur mit den drehungsunabhängigen Beträgen 0,65 (E3). Im Gang steckt also echte Information, aber weniger, als die 0,94 vermuten lassen.
+- Kein einzelner Sensor reicht an alle vier heran: einzeln 0,70 bis 0,82 (rechtes Handgelenk am besten, warum haben wir nicht untersucht), zusammen 0,94 (E4).
 
-**35. Was zeigt der Lage-Test (E3), und wie passt die zweite Session dazu?**
-- „nur_mittelwerte“ (0,89) ist fast so gut wie „alle“ (0,94): Der Sensorsitz reicht fast allein zur Unterscheidung. Das Session-Risiko ist real.
-- „nur_betraege“ (0,68) zeigt, was ohne Lageinformation übrig bleibt, und liegt weit über dem Zufall (0,056).
-- Eine Person wurde an zwei Tagen gemessen. Trainiert man ohne ihre zweite Session und testet diese, wird keiner der 6 Clips ihr zugeordnet (mit allen Merkmalen). Das ist nur eine Person, passt aber zum Lage-Test.
+**35. Was zeigen der Lage-Test (E3) und der Dreh-Test (E6)?**
+- Lage-Test: „nur_mittelwerte“ (0,89) ist fast so gut wie „alle“ (0,94). Der Sensorsitz reicht fast allein zur Unterscheidung. „nur_betraege“ (0,65) zeigt, was ohne Lageinformation übrig bleibt, und liegt weit über dem Zufall (0,045).
+- Dreh-Test: Im Test wird jeder Sensor am Computer um einen festen Winkel in eine zufällige Richtung gedreht (`e6_dreh_test`). „alle“ fällt von 0,94 über 0,75 (10°) auf 0,37 (20°) und 0,10 (45°). „nur_betraege“ bleibt bei 0,65, weil sich ein Betrag beim Drehen nicht ändert.
+- Der Dreh-Test ist der stärkere Beleg: Es ändert sich nur der Sitz, alles andere bleibt gleich. Aber es ist eine Rechnung am Computer, kein echtes neues Anlegen.
 
-**36. Was würdet ihr als Nächstes tun?**
-- Mehrere Personen an einem zweiten Tag messen und Tag 1 → Tag 2 testen (Cross-Session). Erst das zeigt echte Wiedererkennung.
-- Merkmale, die vom Sensorsitz unabhängig sind (Beträge, Schrittfrequenz) weiter ausbauen; 1D-CNN aus der Pipeline; Fensterlänge variieren.
+**36. Erkennt das Modell jemanden an einem anderen Tag wieder (E5)?**
+- Zwei Personen, 39 Clips: 79 % erkannt, am selben Tag 94 %. Eine Person wurde in beide Richtungen erkannt, die andere an einem Tag gar nicht (0 von 6 Clips).
+- Der Grund war der Sitz: Ihr Sensor am Oberschenkel saß an den beiden Tagen rund 75° verschieden. Dreht man die Testdaten am Computer in die alte Lage zurück, werden 6 von 6 Clips erkannt (`e5_zurueckgedreht`). Bei der anderen Person hilft das Zurückdrehen nicht (8 statt 10 von 12 Clips), dort waren es nur rund 20°.
+- Das Zurückdrehen ist kein fairer Test, weil man die Person dafür schon kennen muss. Und zwei Personen sind ein Hinweis, kein Beleg.
+
+**37. Was zeigt die UMAP-Karte (`umap_karte.py`), und was zeigt sie nicht?**
+- UMAP macht aus 192 Merkmalen zwei Zahlen, sodass ähnliche Fenster nah beieinander liegen. Es sieht weder Person noch Aktivität (unüberwacht), die Farben kommen erst beim Zeichnen dazu.
+- Aktivitäten bilden klare Gruppen: Von den 15 ähnlichsten Fenstern anderer Personen zeigen 97 % dieselbe Aktivität. Beim Gehen bildet fast jede Person eine eigene Insel.
+- Größe: kein gesicherter Verlauf (19 Personen, Vertausch-Test p = 0,16). Aktive Tage pro Woche: kein Verlauf (17 Personen, p = 0,93). Gewicht wurde nicht erfasst.
+- Vorsicht: Die Achsen haben keine Einheit, und der Abstand zwischen weit entfernten Inseln bedeutet wenig. Darum rechnen wir die Anteile und Tests in den 192 Merkmalen nach und nicht auf der Karte.
+
+**38. Was würdet ihr als Nächstes tun?**
+- Viele Personen an mehreren Tagen messen und die Sensoren jedes Mal neu anlegen. Erst das zeigt echte Wiedererkennung.
+- Merkmale, die vom Sensorsitz unabhängig sind (Beträge, Schrittfrequenz), weiter ausbauen; 1D-CNN aus der Pipeline; Fensterlänge variieren.
 
 ## H. Datenschutz und Ethik
 
-**37. Warum ist Personenerkennung aus Gangdaten heikel?**
+**39. Warum ist Personenerkennung aus Gangdaten heikel?**
 - Der Gang kann eine Person identifizieren; das kann biometrisch sein (DSGVO Art. 4 Nr. 14, bei Identifizierung Art. 9).
 - Deshalb nur pseudonymisierte IDs, nur im Rahmen der Einwilligung (Abschnitt 10), keine Messdaten, keine Ergebnisse pro Person und keine trainierten Modelle im öffentlichen Repo.
 
 ## I. Arbeitsweise
 
-**38. Wer hat was gemacht?**
+**40. Wer hat was gemacht?**
 - Siehe `CONTRIBUTIONS.md`. Jede Person kennt ihren Teil im Detail und den Rest im Überblick.
 
-**39. Habt ihr KI-Werkzeuge genutzt?**
+**41. Habt ihr KI-Werkzeuge genutzt?**
 - Ehrlich und genau so, wie es im README unter „Entstehung und KI-Nutzung“ steht: wofür, und was ihr selbst gemacht, geprüft und entschieden habt.
 
 ---
