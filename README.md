@@ -84,8 +84,8 @@ Ein Beispiellauf auf den künstlichen Daten liegt in [`ergebnisse/demo/`](ergebn
   stark auf den Sensorsitz.
 - **Anderer Tag (E5, zwei Personen, 39 Clips, alle vier Sensoren):** Das Modell erkennt 77 % der Clips, am
   selben Tag 94 %. Eine Person wird in beide Richtungen erkannt, die andere nur in eine: Ihr
-  Oberschenkelsensor saß an den beiden Tagen rund 75° verschieden. Mit zwei Personen ist das nur ein erster
-  Hinweis.
+  Oberschenkelsensor saß an den beiden Tagen rund 75° verschieden. Beide trugen am zweiten Tag auch den
+  anderen der zwei baugleichen Sensorsätze. Mit zwei Personen ist das nur ein erster Hinweis.
 - **UMAP-Karte:** Aktivitäten bilden klare Gruppen; von den 15 ähnlichsten Fenstern anderer Personen zeigen
   97 % dieselbe Aktivität. Beim Gehen bildet fast jede Person eine eigene Insel. Ein Verlauf nach Größe ist
   nicht gesichert (19 Personen, p = 0,18), nach aktiven Tagen pro Woche gibt es keinen (17 Personen).
