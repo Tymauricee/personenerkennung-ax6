@@ -1,7 +1,7 @@
 """Alle Einstellungen an einer Stelle.
 
 Wer einen Wert ändern will, ändert ihn nur hier. Die Werte passen zum Beta-Datensatz des Kurses
-(21 Sessions, MetaMotionS, 50 Hz) und zur Projektpipeline (Abschnitte 4, 7 und 8).
+(Stand 11.12.2026: 26 Sessions, MetaMotionS, 50 Hz) und zur Projektpipeline (Abschnitte 4, 7 und 8).
 """
 
 # --- Daten ----------------------------------------------------------------------------

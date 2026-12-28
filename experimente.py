@@ -7,6 +7,7 @@ E1  Welches Modell erkennt Personen am besten?             (Segment-Split: Gehst
 E2  Wie stark hängt das Ergebnis vom Split ab?             (falscher Split bis Cross-Activity)
 E3  Erkennt das Modell die Person oder nur die Sensorlage? (Merkmalssätze)
 E4  Welche Sensorposition verrät die Person am besten?
+E5  Erkennt das Modell eine Person an einem anderen Tag wieder? (Personen mit zwei Sitzungen)
 """
 import sys
 import textwrap
@@ -16,12 +17,13 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")                      # Grafiken nur als Datei speichern, kein Fenster öffnen
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from sklearn.metrics import ConfusionMatrixDisplay, classification_report
 
 import config
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
-                     segment_folds, zufalls_folds)
+                     segment_folds, sitzungs_folds, zufalls_folds)
 from laden import lade_segmente
 from merkmale import berechne_merkmale
 from modelle import bewerte, zusammenfassen
@@ -182,7 +184,61 @@ def main():
     e4.round(3).to_csv(ziel / "e4_sensoren.csv", index=False)
     balkendiagramm(e4, "sensoren", "E4: Sensorposition (Random Forest, Gehen)", ziel / "e4_sensoren.png",
                    zufall=zufall)
+
+    e5_neuer_messtag(ordner, segmente, X, info, kanaele, ziel)
     print(f"Fertig. Ergebnisse in {ziel}/")
+
+
+def e5_neuer_messtag(ordner, segmente, X, info, kanaele, ziel):
+    """E5: Erkennt das Modell eine Person an einem anderen Tag wieder? (Random Forest, Gehen)
+
+    Wer an zwei Tagen gemessen wurde, wird mit dem einen Tag trainiert und mit dem anderen
+    getestet, in beiden Richtungen (sitzungs_folds). Vergleich: dieselben Personen im
+    Segment-Split, also Training und Test vom selben Tag. Zweite Variante ohne rechtes
+    Handgelenk, weil dort bei einer Person am ersten Tag der Akku leer war.
+    """
+    sitzungen = {}
+    for seg in segmente:
+        sitzungen.setdefault(seg["person"], set()).add(seg["session"])
+    if not any(len(s) >= 2 for s in sitzungen.values()):
+        print("E5  übersprungen: keine Person mit zwei Sitzungen")
+        return
+    ohne_rechtes_hg = [p for p in config.POSITIONEN if p != "right_wrist"]
+    segmente3, _ = lade_segmente(ordner, positionen=ohne_rechtes_hg)
+    X3, info3 = schneide_fenster(segmente3)
+    varianten = {"4 Sensoren": (X, info, kanaele),
+                 "3 Sensoren (ohne rechtes Handgelenk)": (X3, info3, list(segmente3[0]["daten"].columns))}
+    zeilen, pro_person = [], []
+    for variante, (Xv, infov, kanaelev) in varianten.items():
+        gehen = (infov.aktivitaet == config.HAUPT_AKTIVITAET).to_numpy()
+        info_g = infov[gehen].reset_index(drop=True)
+        folds_tag = sitzungs_folds(info_g)
+        if not folds_tag:
+            continue
+        getestet = sorted(set(info_g.person.iloc[np.concatenate([te for _, te in folds_tag])]))
+        folds_seg = segment_folds(info_g)
+        for satz in ["alle", "nur_mittelwerte", "nur_betraege"]:
+            mm = berechne_merkmale(Xv[gehen], kanaelev, satz)
+            _, neu = bewerte("Random Forest", mm, info_g, folds_tag)
+            _, gleich = bewerte("Random Forest", mm, info_g, folds_seg)
+            gleich = gleich[gleich.wahr.isin(getestet)]             # dieselben Personen, selber Tag
+            zeilen.append({"variante": variante, "merkmale": satz, "getestet": ", ".join(getestet),
+                           "personen_zur_wahl": info_g.person.nunique(), "clips": len(neu),
+                           "treffer_neuer_tag": (neu.wahr == neu.vorhergesagt).mean(),
+                           "top3_neuer_tag": (neu.rang <= 3).mean(),
+                           "treffer_gleicher_tag": (gleich.wahr == gleich.vorhergesagt).mean()})
+            for (fold, person), g in neu.groupby(["fold", "wahr"]):
+                falsch = g.vorhergesagt[g.vorhergesagt != g.wahr].value_counts()
+                pro_person.append({"variante": variante, "merkmale": satz, "person": person,
+                                   "test_sitzung": info_g.session[info_g.clip_id.isin(g.clip_id)].iloc[0],
+                                   "clips": len(g), "richtig": int((g.wahr == g.vorhergesagt).sum()),
+                                   "top3": int((g.rang <= 3).sum()),
+                                   "stattdessen": ", ".join(f"{p} x{n}" for p, n in falsch.items())})
+            z = zeilen[-1]
+            print(f"E5  {variante:38s} {satz:16s} neuer Tag {z['treffer_neuer_tag']:.0%} "
+                  f"(Top 3: {z['top3_neuer_tag']:.0%})   gleicher Tag {z['treffer_gleicher_tag']:.0%}")
+    pd.DataFrame(zeilen).round(3).to_csv(ziel / "e5_neuer_messtag.csv", index=False)
+    pd.DataFrame(pro_person).to_csv(ziel / "e5_pro_person.csv", index=False)
 
 
 if __name__ == "__main__":

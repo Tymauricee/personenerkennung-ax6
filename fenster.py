@@ -105,6 +105,27 @@ def cross_activity_split(info, test_aktivitaet=config.HAUPT_AKTIVITAET, gap_s=co
     return ohne_nahe_fenster(info, np.flatnonzero(~test & bekannt), test_idx, gap_s), test_idx
 
 
+def sitzungs_folds(info):
+    """Split über Messtage (E5): Wer zwei Sitzungen hat, wird mit der einen trainiert und mit
+    der anderen getestet.
+
+    Fold 0 testet die frühere Sitzung jeder solchen Person, Fold 1 die spätere. Die jeweils andere
+    Sitzung bleibt im Training, ebenso alle Personen mit nur einer Sitzung: Das Modell muss also
+    weiter zwischen allen Personen wählen. Training und Test stammen von verschiedenen Tagen,
+    Fenster können sich deshalb nicht überlappen.
+    Rückgabe: Liste von (train, test) mit Zeilennummern; leer, wenn niemand zwei Sitzungen hat.
+    """
+    sitzungen = info.groupby("person").session.unique()
+    doppelt = [sorted(s) for s in sitzungen if len(s) >= 2]    # Ordnername beginnt mit dem Datum
+    folds = []
+    for k in range(2):
+        test_sitzungen = [s[k] for s in doppelt]
+        im_test = info.session.isin(test_sitzungen).to_numpy()
+        if im_test.any():
+            folds.append((np.flatnonzero(~im_test), np.flatnonzero(im_test)))
+    return folds
+
+
 def zufalls_folds(info, n_folds=config.N_SEGMENT_FOLDS, seed=config.SEED):
     """FALSCH, nur zum Vergleich: Fenster zufällig auf die Folds verteilen.
 

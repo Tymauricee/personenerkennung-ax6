@@ -5,13 +5,14 @@ sicher, dass zwischen jedem Trainings- und jedem Testfenster derselben Session m
 Sekunden liegen.
 """
 import numpy as np
+import pandas as pd
 import pytest
 from scipy.spatial.transform import Rotation
 
 import beispieldaten
 import config
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
-                     segment_folds, zufalls_folds)
+                     segment_folds, sitzungs_folds, zufalls_folds)
 from laden import SESSION, lade_segmente
 from merkmale import berechne_merkmale
 from modelle import bewerte
@@ -98,6 +99,23 @@ def test_cross_activity_trennt_aktivitaeten(daten):
     assert kleinster_abstand(info, train, test) >= config.GAP_S
 
 
+def test_sitzungs_folds_trennen_messtage():
+    """P01 wurde an zwei Tagen gemessen, P02 und P03 nur an einem."""
+    info = pd.DataFrame({
+        "person": ["P01", "P01", "P01", "P02", "P02", "P03"],
+        "session": ["20261117_P01_S01_SC01", "20261117_P01_S01_SC01", "20261211_P01_S04_SC02",
+                    "20261120_P02_S02_SC01", "20261120_P02_S02_SC01", "20261124_P03_S03_SC01"]})
+    folds = sitzungs_folds(info)
+    assert len(folds) == 2
+    for (train, test), tag in zip(folds, ["20261117", "20261211"]):   # erst der frühere Tag, dann der spätere
+        assert set(info.session.iloc[test].str[:8]) == {tag}
+        assert set(info.person.iloc[test]) == {"P01"}
+        assert set(info.person.iloc[train]) == {"P01", "P02", "P03"}  # alle Personen bleiben zur Wahl
+        assert not set(info.session.iloc[train]) & set(info.session.iloc[test])
+    nur_ein_tag = info[info.session != "20261211_P01_S04_SC02"].reset_index(drop=True)
+    assert sitzungs_folds(nur_ein_tag) == []                     # niemand mit zwei Tagen: nichts zu testen
+
+
 def test_betrag_haengt_nicht_von_der_drehung_ab(daten):
     _, _, _, X, info, kanaele = daten
     gedreht = X.copy()
@@ -118,6 +136,8 @@ def test_bewertung_liefert_gueltige_werte(daten, gehen):
     ergebnis, vorhersagen = bewerte("Random Forest", merkmale, gehen, segment_folds(gehen))
     assert len(ergebnis) == config.N_SEGMENT_FOLDS
     assert ergebnis[["f1_fenster", "f1_clip", "acc_clip"]].stack().between(0, 1).all()
+    # Platz 1 heißt: Die richtige Person wurde erkannt
+    assert ((vorhersagen.rang == 1) == (vorhersagen.wahr == vorhersagen.vorhergesagt)).all()
     # jeder Test-Clip genau einmal
     assert len(vorhersagen) == gehen[gehen.segment_nr <= config.N_SEGMENT_FOLDS].clip_id.nunique()
 

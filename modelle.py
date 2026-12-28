@@ -48,12 +48,25 @@ def clip_entscheidung(wahrscheinlichkeiten, clip_ids, personen):
     return mittelwerte.idxmax(axis=1)
 
 
+def rang_der_person(wahrscheinlichkeiten, clip_ids, personen, clip_wahr):
+    """Platz der richtigen Person in der Clip-Entscheidung: 1 = erkannt, 2 = zweite Wahl usw.
+
+    Zeigt, ob das Modell knapp oder weit daneben liegt. NaN, wenn das Modell die Person im
+    Training nie gesehen hat.
+    """
+    mittelwerte = pd.DataFrame(wahrscheinlichkeiten, columns=personen).groupby(np.asarray(clip_ids)).mean()
+    plaetze = mittelwerte.rank(axis=1, ascending=False, method="min")
+    return np.array([plaetze.at[clip, person] if person in plaetze.columns else np.nan
+                     for clip, person in clip_wahr.items()])
+
+
 def bewerte(modell_name, merkmale, info, folds, seed=config.SEED):
     """Trainiert und testet ein Modell in jedem Fold.
 
     Rückgabe:
       ergebnis     eine Zeile pro Fold: Macro-F1 der Fenster, Macro-F1 und Accuracy der Clips
-      vorhersagen  eine Zeile pro Test-Clip (für Confusion Matrix und Auswertung je Person)
+      vorhersagen  eine Zeile pro Test-Clip (für Confusion Matrix und Auswertung je Person),
+                   mit dem Platz der richtigen Person (rang, 1 = erkannt)
     """
     ergebnis, vorhersagen = [], []
     for fold, (train, test) in enumerate(folds):
@@ -76,8 +89,10 @@ def bewerte(modell_name, merkmale, info, folds, seed=config.SEED):
             "f1_clip": f1_score(clip_wahr, clip_vorhersage, labels=personen, average="macro", zero_division=0),
             "acc_clip": accuracy_score(clip_wahr, clip_vorhersage),
         })
+        rang = rang_der_person(p, info.clip_id.iloc[test], modell.classes_, clip_wahr)
         vorhersagen.append(pd.DataFrame({"fold": fold, "clip_id": clip_wahr.index,
-                                         "wahr": clip_wahr.values, "vorhergesagt": clip_vorhersage.values}))
+                                         "wahr": clip_wahr.values, "vorhergesagt": clip_vorhersage.values,
+                                         "rang": rang}))
     return pd.DataFrame(ergebnis), pd.concat(vorhersagen, ignore_index=True)
 
 

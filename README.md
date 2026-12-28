@@ -20,10 +20,10 @@ Der Code folgt Schritt für Schritt der Projektpipeline des Kurses.
 | Session-Ordner finden, Labels lesen, Qualitätsbericht | 3 | `laden.py` |
 | Aktivitäts-Segmente ausschneiden, alle Sensoren auf 50 Hz, Lücken bleiben Lücken | 4 | `laden.py` |
 | Segment in 3 Clips, Clips in Fenster (3 s, 50 % Überlappung) | 8 | `fenster.py` |
-| Segment-Split (Gehstrecken), Block-Split, Cross-Activity, Gap 3 s, Leakage-Prüfung | 7, 8 | `fenster.py` |
+| Segment-Split (Gehstrecken), Block-Split, Cross-Activity, Messtage, Gap 3 s, Leakage-Prüfung | 7, 8 | `fenster.py` |
 | Merkmale: mean, std, min, max, rms, energie pro Achse und Betrag | 5 | `merkmale.py` |
 | Modelle, Clip-Entscheidung, Macro-F1 (Mittelwert ± SD über Folds) | 5, 7 | `modelle.py` |
-| Experimente E1 bis E4, Tabellen und Grafiken | 9 | `experimente.py` |
+| Experimente E1 bis E5, Tabellen und Grafiken | 9 | `experimente.py` |
 
 Alle Einstellungen (Positionen, Fensterlänge, Gap, Rand, Anzahl Clips …) stehen in [`config.py`](config.py).
 
@@ -47,7 +47,8 @@ starten. Ergebnisse landen in `ergebnisse/echt/` und bleiben lokal. Erst `qualit
 
 ## Daten
 
-Beta-Datensatz des Kurses: 21 Sessions von 20 Personen, je etwa 10 bis 16 Minuten, MbientLab MetaMotionS
+Beta-Datensatz des Kurses, Stand 11.12.2026: 26 Sessions von 23 Personen; drei Personen wurden an zwei
+Tagen gemessen. Je etwa 10 bis 17 Minuten, MbientLab MetaMotionS
 mit 50 Hz an linkem und rechtem Handgelenk, Torso und rechtem Oberschenkel. Jede Session folgt einem von
 zwei Abläufen (SC01, SC02) mit 13 Aktivitäten; Gehen kommt drei- bis viermal vor. Jede dieser Gehstrecken
 ist ein **Segment**; die Segmente sind die Grundlage unseres Splits.
@@ -60,21 +61,25 @@ ist ein **Segment**; die Segmente sind die Grundlage unseres Splits.
 | E2 | Wie stark hängt das Ergebnis vom Split ab? Zufällige Fenster (falsch), Block ohne und mit Gap, Segment-Split, andere Aktivitäten → Gehen | `e2_splits.png` |
 | E3 | Person oder Sensorsitz? Alle Merkmale, nur Achsen-Mittelwerte, nur Beträge | `e3_merkmale.png` |
 | E4 | Welche Sensorposition verrät die Person am besten? | `e4_sensoren.png` |
+| E5 | Erkennt das Modell eine Person an einem anderen Tag wieder? Wer zwei Sessions hat, wird mit der einen trainiert und mit der anderen getestet | `e5_neuer_messtag.csv`, `e5_pro_person.csv` |
 
 Ein Beispiellauf auf den künstlichen Daten liegt in [`ergebnisse/demo/`](ergebnisse/demo/).
 **Diese Zahlen sagen nichts über echte Personenerkennung**, sie zeigen nur, dass der Code läuft.
 
-## Erste Ergebnisse (Beta-Datensatz, 18 Personen)
+## Erste Ergebnisse (Beta-Datensatz, Stand 11.12.2026, 22 Personen)
 
 - Innerhalb einer Session werden Personen beim Gehen sehr gut erkannt: Macro-F1 pro Clip 0,94 mit dem
   Random Forest und dem Segment-Split (E1).
-- Fast so gut geht es nur mit den Achsen-Mittelwerten (0,89), also mit dem Sensorsitz; mit den
-  drehungsunabhängigen Beträgen sind es 0,68 (E3). Ein großer Teil der Erkennung ist der Sensorsitz.
+- Fast so gut geht es nur mit den Achsen-Mittelwerten (0,89), also mit Sensorsitz und Haltung; mit den
+  drehungsunabhängigen Beträgen sind es 0,65 (E3).
 - Trainiert man auf anderen Aktivitäten, wird die Person beim Gehen kaum wiedererkannt (0,20, E2).
+- An einem anderen Tag (E5, zwei Personen, 39 Clips, alle vier Sensoren) erkennt das Modell 79 % der Clips,
+  am selben Tag 94 %. Eine Person wird in beide Richtungen erkannt, die andere nur in eine. Mit zwei
+  Personen ist das nur ein erster Hinweis.
 
 ## Wichtigste Einschränkung: das Session-Risiko
 
-Jede Person wurde in einer Session gemessen, die Sensoren also nur einmal angelegt. Training und Test
+Fast jede Person wurde nur in einer Session gemessen, die Sensoren also nur einmal angelegt. Training und Test
 stammen aus verschiedenen Gehstrecken derselben Session. Ein Modell kann Personen dann auch am Sensorsitz
 unterscheiden statt am Gang (Pipeline, Abschnitt 7). Zwei Kontrollen machen das sichtbar:
 
@@ -84,8 +89,9 @@ unterscheiden statt am Gang (Pipeline, Abschnitt 7). Zwei Kontrollen machen das 
   Erkennt ein Modell die Personen schon damit, ist der Sensorsitz eine Abkürzung. Die Beträge
   (|a| = Wurzel aus x² + y² + z²) hängen dagegen nicht von der Drehung ab.
 
-Echte Personenerkennung über Tage hinweg ließe sich erst mit einer zweiten Session derselben Personen an
-einem anderen Tag prüfen.
+Echte Personenerkennung über Tage hinweg lässt sich nur mit einer zweiten Session derselben Personen an
+einem anderen Tag prüfen. Das macht E5; mit zwei bis drei Personen reicht es aber noch nicht für eine
+belastbare Aussage.
 
 ## Datenschutz
 
@@ -102,10 +108,10 @@ Projektfreigabe und Einwilligung (Pipeline, Abschnitt 10).
 ```
 config.py            alle Einstellungen
 laden.py             Sessions finden, Labels und Sensoren lesen, Segmente ausschneiden, Qualitätsbericht
-fenster.py           Clips, Fenster, Segment-Split, Block-Split, Cross-Activity, Leakage-Prüfung
+fenster.py           Clips, Fenster, Segment-Split, Block-Split, Cross-Activity, Messtage, Leakage-Prüfung
 merkmale.py          Merkmale pro Fenster
 modelle.py           Modelle, Clip-Entscheidung, Bewertung
-experimente.py       E1 bis E4
+experimente.py       E1 bis E5
 beispieldaten.py     künstliche Sessions im Format des Kurs-Datensatzes
 lernen.ipynb         Lernpfad mit Kontrollfragen
 tests/               automatische Prüfungen (laufen bei jedem Push auf GitHub)
