@@ -19,6 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import ListedColormap
 from scipy.stats import rankdata
 from sklearn.metrics import pairwise_distances
 from sklearn.preprocessing import StandardScaler
@@ -32,6 +33,8 @@ PROBANDEN = "data/probanden.csv"   # Spalten person, groesse_cm, aktive_tage (wi
 MIN_FENSTER = 100                  # Aktivitäten mit weniger Fenstern werden nicht gezeichnet
 N_NACHBARN = 30                    # so viele ähnliche Fenster berücksichtigt UMAP pro Punkt
 K = 15                             # so viele ähnlichste Fenster zählt nachbarn_gleich
+FARBEN = [*plt.cm.tab20.colors, "black", "gold"]                       # 22 Farben, eine pro Person
+VERLAUF = ListedColormap(plt.cm.Blues(np.linspace(0.25, 1, 256)))      # hell -> dunkel, ohne fast weiße Töne
 
 
 def skaliere(merkmale):
@@ -89,11 +92,11 @@ def zeichne(xy, farbe, titel, datei):
     farbe = pd.Series(farbe).reset_index(drop=True)
     if farbe.dtype.kind == "f":
         ax.scatter(*xy[farbe.isna()].T, s=6, color="#dddddd")          # Wert unbekannt
-        punkte = ax.scatter(*xy[farbe.notna()].T, s=8, c=farbe.dropna(), cmap="Blues", vmin=farbe.min() - 5)
+        punkte = ax.scatter(*xy[farbe.notna()].T, s=8, c=farbe.dropna(), cmap=VERLAUF)
         fig.colorbar(punkte, ax=ax)
     else:
         for i, gruppe in enumerate(farbe.value_counts().index):
-            ax.scatter(*xy[farbe == gruppe].T, s=8, color=plt.cm.tab20(i % 20), label=gruppe)
+            ax.scatter(*xy[farbe == gruppe].T, s=8, color=FARBEN[i % len(FARBEN)], label=gruppe)
         ax.legend(markerscale=2, fontsize=8, ncol=1 + farbe.nunique() // 12, frameon=False)
     ax.set(title=titel, xticks=[], yticks=[])
     plt.tight_layout()
