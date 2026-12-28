@@ -1,0 +1,151 @@
+session,person,aktivitaet,segment_nr,dauer_s,fenster,status
+20261117_P01_S01_SC01,P01,walking,1,40.0,21,benutzt
+20261117_P01_S01_SC01,P01,sitting,1,15.0,3,benutzt
+20261117_P01_S01_SC01,P01,walking,2,30.0,12,benutzt
+20261117_P01_S01_SC01,P01,stairs_up,1,8.0,0,zu kurz
+20261117_P01_S01_SC01,P01,stairs_down,1,8.0,0,zu kurz
+20261117_P01_S01_SC01,P01,walking,3,30.0,12,benutzt
+20261117_P01_S01_SC01,P01,jumping_jacks,1,25.0,9,benutzt
+20261117_P01_S01_SC01,P01,squats,1,25.0,9,benutzt
+20261117_P01_S01_SC01,P01,running,1,25.0,9,benutzt
+20261117_P01_S01_SC01,P01,walking,4,25.0,9,benutzt
+20261117_P02_S02_SC02,P02,walking,1,25.0,9,benutzt
+20261117_P02_S02_SC02,P02,running,1,25.0,9,benutzt
+20261117_P02_S02_SC02,P02,squats,1,25.0,9,benutzt
+20261117_P02_S02_SC02,P02,jumping_jacks,1,25.0,9,benutzt
+20261117_P02_S02_SC02,P02,walking,2,30.0,12,benutzt
+20261117_P02_S02_SC02,P02,stairs_down,1,8.0,0,zu kurz
+20261117_P02_S02_SC02,P02,stairs_up,1,8.0,0,zu kurz
+20261117_P02_S02_SC02,P02,walking,3,30.0,12,benutzt
+20261117_P02_S02_SC02,P02,sitting,1,15.0,3,benutzt
+20261117_P02_S02_SC02,P02,walking,4,40.0,21,benutzt
+20261117_P03_S03_SC01,P03,walking,1,40.0,12,benutzt
+20261117_P03_S03_SC01,P03,sitting,1,15.0,0,Sensor fehlt oder gesperrt
+20261117_P03_S03_SC01,P03,walking,2,30.0,0,Sensor fehlt oder gesperrt
+20261117_P03_S03_SC01,P03,stairs_up,1,8.0,0,zu kurz
+20261117_P03_S03_SC01,P03,stairs_down,1,8.0,0,zu kurz
+20261117_P03_S03_SC01,P03,walking,3,30.0,0,Sensor fehlt oder gesperrt
+20261117_P03_S03_SC01,P03,jumping_jacks,1,25.0,0,Sensor fehlt oder gesperrt
+20261117_P03_S03_SC01,P03,squats,1,25.0,0,Sensor fehlt oder gesperrt
+20261117_P03_S03_SC01,P03,running,1,25.0,0,Sensor fehlt oder gesperrt
+20261117_P03_S03_SC01,P03,walking,4,25.0,0,Sensor fehlt oder gesperrt
+20261117_P04_S04_SC02,P04,walking,1,25.0,9,benutzt
+20261117_P04_S04_SC02,P04,running,1,25.0,9,benutzt
+20261117_P04_S04_SC02,P04,squats,1,25.0,9,benutzt
+20261117_P04_S04_SC02,P04,jumping_jacks,1,25.0,9,benutzt
+20261117_P04_S04_SC02,P04,walking,2,30.0,12,benutzt
+20261117_P04_S04_SC02,P04,stairs_down,1,8.0,0,zu kurz
+20261117_P04_S04_SC02,P04,stairs_up,1,8.0,0,zu kurz
+20261117_P04_S04_SC02,P04,walking,3,30.0,12,benutzt
+20261117_P04_S04_SC02,P04,sitting,1,15.0,3,benutzt
+20261117_P04_S04_SC02,P04,walking,4,40.0,21,benutzt
+20261117_P05_S05_SC01,P05,walking,1,40.0,21,benutzt
+20261117_P05_S05_SC01,P05,sitting,1,15.0,3,benutzt
+20261117_P05_S05_SC01,P05,walking,2,30.0,12,benutzt
+20261117_P05_S05_SC01,P05,stairs_up,1,8.0,0,zu kurz
+20261117_P05_S05_SC01,P05,stairs_down,1,8.0,0,zu kurz
+20261117_P05_S05_SC01,P05,walking,3,30.0,12,benutzt
+20261117_P05_S05_SC01,P05,jumping_jacks,1,25.0,9,benutzt
+20261117_P05_S05_SC01,P05,squats,1,25.0,9,benutzt
+20261117_P05_S05_SC01,P05,running,1,25.0,9,benutzt
+20261117_P05_S05_SC01,P05,walking,4,25.0,9,benutzt
+20261117_P06_S06_SC02,P06,walking,1,25.0,9,benutzt
+20261117_P06_S06_SC02,P06,running,1,25.0,9,benutzt
+20261117_P06_S06_SC02,P06,squats,1,25.0,9,benutzt
+20261117_P06_S06_SC02,P06,jumping_jacks,1,25.0,9,benutzt
+20261117_P06_S06_SC02,P06,walking,2,30.0,12,benutzt
+20261117_P06_S06_SC02,P06,stairs_down,1,8.0,0,zu kurz
+20261117_P06_S06_SC02,P06,stairs_up,1,8.0,0,zu kurz
+20261117_P06_S06_SC02,P06,walking,3,30.0,12,benutzt
+20261117_P06_S06_SC02,P06,sitting,1,15.0,3,benutzt
+20261117_P06_S06_SC02,P06,walking,4,40.0,21,benutzt
+20261117_P07_S07_SC01,P07,walking,1,40.0,21,benutzt
+20261117_P07_S07_SC01,P07,sitting,1,15.0,3,benutzt
+20261117_P07_S07_SC01,P07,walking,2,30.0,12,benutzt
+20261117_P07_S07_SC01,P07,stairs_up,1,8.0,0,zu kurz
+20261117_P07_S07_SC01,P07,stairs_down,1,8.0,0,zu kurz
+20261117_P07_S07_SC01,P07,walking,3,30.0,12,benutzt
+20261117_P07_S07_SC01,P07,jumping_jacks,1,25.0,9,benutzt
+20261117_P07_S07_SC01,P07,squats,1,25.0,9,benutzt
+20261117_P07_S07_SC01,P07,running,1,25.0,9,benutzt
+20261117_P07_S07_SC01,P07,walking,4,25.0,9,benutzt
+20261117_P08_S08_SC02,P08,walking,1,25.0,9,benutzt
+20261117_P08_S08_SC02,P08,running,1,25.0,9,benutzt
+20261117_P08_S08_SC02,P08,squats,1,25.0,9,benutzt
+20261117_P08_S08_SC02,P08,jumping_jacks,1,25.0,9,benutzt
+20261117_P08_S08_SC02,P08,walking,2,30.0,12,benutzt
+20261117_P08_S08_SC02,P08,stairs_down,1,8.0,0,zu kurz
+20261117_P08_S08_SC02,P08,stairs_up,1,8.0,0,zu kurz
+20261117_P08_S08_SC02,P08,walking,3,30.0,12,benutzt
+20261117_P08_S08_SC02,P08,sitting,1,15.0,3,benutzt
+20261117_P08_S08_SC02,P08,walking,4,40.0,21,benutzt
+20261117_P09_S09_SC01,P09,walking,1,40.0,21,benutzt
+20261117_P09_S09_SC01,P09,sitting,1,15.0,3,benutzt
+20261117_P09_S09_SC01,P09,walking,2,30.0,12,benutzt
+20261117_P09_S09_SC01,P09,stairs_up,1,8.0,0,zu kurz
+20261117_P09_S09_SC01,P09,stairs_down,1,8.0,0,zu kurz
+20261117_P09_S09_SC01,P09,walking,3,30.0,12,benutzt
+20261117_P09_S09_SC01,P09,jumping_jacks,1,25.0,9,benutzt
+20261117_P09_S09_SC01,P09,squats,1,25.0,9,benutzt
+20261117_P09_S09_SC01,P09,running,1,25.0,9,benutzt
+20261117_P09_S09_SC01,P09,walking,4,25.0,9,benutzt
+20261117_P10_S10_SC02,P10,walking,1,25.0,9,benutzt
+20261117_P10_S10_SC02,P10,running,1,25.0,9,benutzt
+20261117_P10_S10_SC02,P10,squats,1,25.0,9,benutzt
+20261117_P10_S10_SC02,P10,jumping_jacks,1,25.0,9,benutzt
+20261117_P10_S10_SC02,P10,walking,2,30.0,12,benutzt
+20261117_P10_S10_SC02,P10,stairs_down,1,8.0,0,zu kurz
+20261117_P10_S10_SC02,P10,stairs_up,1,8.0,0,zu kurz
+20261117_P10_S10_SC02,P10,walking,3,30.0,12,benutzt
+20261117_P10_S10_SC02,P10,sitting,1,15.0,3,benutzt
+20261117_P10_S10_SC02,P10,walking,4,40.0,21,benutzt
+20261117_P11_S11_SC01,P11,walking,1,40.0,21,benutzt
+20261117_P11_S11_SC01,P11,sitting,1,15.0,3,benutzt
+20261117_P11_S11_SC01,P11,walking,2,30.0,12,benutzt
+20261117_P11_S11_SC01,P11,stairs_up,1,8.0,0,zu kurz
+20261117_P11_S11_SC01,P11,stairs_down,1,8.0,0,zu kurz
+20261117_P11_S11_SC01,P11,walking,3,30.0,12,benutzt
+20261117_P11_S11_SC01,P11,jumping_jacks,1,25.0,9,benutzt
+20261117_P11_S11_SC01,P11,squats,1,25.0,9,benutzt
+20261117_P11_S11_SC01,P11,running,1,25.0,9,benutzt
+20261117_P11_S11_SC01,P11,walking,4,25.0,9,benutzt
+20261117_P12_S12_SC02,P12,walking,1,25.0,9,benutzt
+20261117_P12_S12_SC02,P12,running,1,25.0,9,benutzt
+20261117_P12_S12_SC02,P12,squats,1,25.0,9,benutzt
+20261117_P12_S12_SC02,P12,jumping_jacks,1,25.0,9,benutzt
+20261117_P12_S12_SC02,P12,walking,2,30.0,12,benutzt
+20261117_P12_S12_SC02,P12,stairs_down,1,8.0,0,zu kurz
+20261117_P12_S12_SC02,P12,stairs_up,1,8.0,0,zu kurz
+20261117_P12_S12_SC02,P12,walking,3,30.0,12,benutzt
+20261117_P12_S12_SC02,P12,sitting,1,15.0,3,benutzt
+20261117_P12_S12_SC02,P12,walking,4,40.0,21,benutzt
+20261117_P13_S13_SC01,P13,walking,1,40.0,21,benutzt
+20261117_P13_S13_SC01,P13,sitting,1,15.0,3,benutzt
+20261117_P13_S13_SC01,P13,walking,2,30.0,12,benutzt
+20261117_P13_S13_SC01,P13,stairs_up,1,8.0,0,zu kurz
+20261117_P13_S13_SC01,P13,stairs_down,1,8.0,0,zu kurz
+20261117_P13_S13_SC01,P13,walking,3,30.0,12,benutzt
+20261117_P13_S13_SC01,P13,jumping_jacks,1,25.0,9,benutzt
+20261117_P13_S13_SC01,P13,squats,1,25.0,9,benutzt
+20261117_P13_S13_SC01,P13,running,1,25.0,9,benutzt
+20261117_P13_S13_SC01,P13,walking,4,25.0,9,benutzt
+20261117_P14_S14_SC02,P14,walking,1,25.0,9,benutzt
+20261117_P14_S14_SC02,P14,running,1,25.0,9,benutzt
+20261117_P14_S14_SC02,P14,squats,1,25.0,9,benutzt
+20261117_P14_S14_SC02,P14,jumping_jacks,1,25.0,9,benutzt
+20261117_P14_S14_SC02,P14,walking,2,30.0,12,benutzt
+20261117_P14_S14_SC02,P14,stairs_down,1,8.0,0,zu kurz
+20261117_P14_S14_SC02,P14,stairs_up,1,8.0,0,zu kurz
+20261117_P14_S14_SC02,P14,walking,3,30.0,12,benutzt
+20261117_P14_S14_SC02,P14,sitting,1,15.0,3,benutzt
+20261117_P14_S14_SC02,P14,walking,4,40.0,21,benutzt
+20261117_P15_S15_SC01,P15,walking,1,40.0,21,benutzt
+20261117_P15_S15_SC01,P15,sitting,1,15.0,3,benutzt
+20261117_P15_S15_SC01,P15,walking,2,30.0,12,benutzt
+20261117_P15_S15_SC01,P15,stairs_up,1,8.0,0,zu kurz
+20261117_P15_S15_SC01,P15,stairs_down,1,8.0,0,zu kurz
+20261117_P15_S15_SC01,P15,walking,3,30.0,12,benutzt
+20261117_P15_S15_SC01,P15,jumping_jacks,1,25.0,9,benutzt
+20261117_P15_S15_SC01,P15,squats,1,25.0,9,benutzt
+20261117_P15_S15_SC01,P15,running,1,25.0,9,benutzt
+20261117_P15_S15_SC01,P15,walking,4,25.0,9,benutzt

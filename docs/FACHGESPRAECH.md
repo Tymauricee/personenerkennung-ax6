@@ -47,7 +47,8 @@ Lauf auf dem Beta-Datensatz vom 11.12.2026 (26 Sessions, `ergebnisse/echt/`, lie
 
 **8. Welche Qualitätsprüfungen macht ihr?**
 - Pro Sensordatei: Dauer, effektive Abtastrate, Lücken, ob der Sensor vor dem Ende der Session aufhört (`endet_zu_frueh_s`), Median des Betrags (Beschleunigung: etwa 1 g).
-- Zeiträume, die laut Messprotokoll unbrauchbar sind, stehen in `config.UNGUELTIG` und werden NaN (z. B. ein abgefallener Oberschenkelsensor).
+- Zeiträume, die laut Messprotokoll unbrauchbar sind, stehen in `config.UNGUELTIG` und werden NaN. Bei P06 ist der Oberschenkelsensor abgefallen und verdreht wieder angelegt worden, deshalb ist er ab 650 s bis zum Ende gesperrt.
+- E0 (`e0_bestand`) zählt vor dem ersten Modell alles durch: 597 gelabelte Aktivitäten, 199 davon lang und vollständig genug für Fenster, 382 zu kurz, bei 16 fehlt ein Sensor. Darum kommen zum Beispiel Treppen praktisch nicht vor.
 
 **9. Warum lasst ihr an jedem Segment 2 s weg?**
 - Die Label-Grenzen wurden per Knopfdruck gesetzt, und die Uhren weichen um 1 bis 3 s ab. Am Rand liegen außerdem Übergänge (anhalten, umdrehen). Unklare Grenzen sollen laut Pipeline ausgeschlossen werden (Abschnitt 4).
@@ -84,7 +85,7 @@ Lauf auf dem Beta-Datensatz vom 11.12.2026 (26 Sessions, `ergebnisse/echt/`, lie
 - `experimente.py` bricht ab, wenn der Abstand unter 3 s liegt (`pruefe_split`). Derselbe Check läuft als automatischer Test bei jedem Push.
 
 **17. Was zeigt E2?**
-- Dasselbe Modell (Random Forest) mit verschiedenen Splits, Macro-F1 pro Clip: zufällige Fenster 0,99 (falsch), Block ohne Gap 0,99, Block mit Gap 0,97, Segment-Split 0,94, andere Aktivitäten → Gehen 0,20.
+- Dasselbe Modell (Random Forest) mit verschiedenen Splits, Macro-F1 pro Clip: zufällige Fenster 0,99 (falsch), Block ohne Gap 0,99, Block mit Gap 0,97, Segment-Split 0,95, andere Aktivitäten → Gehen 0,20.
 - Je strenger der Split, desto niedriger und ehrlicher das Ergebnis. Den Segment-Split berichten wir als Hauptergebnis.
 
 **18. Was ist der Cross-Activity-Test, und was beweist er nicht?**
@@ -160,25 +161,25 @@ Lauf auf dem Beta-Datensatz vom 11.12.2026 (26 Sessions, `ergebnisse/echt/`, lie
 ## G. Ergebnisse und Grenzen
 
 **34. Was ist euer wichtigstes Ergebnis?**
-- Innerhalb einer Session lassen sich Personen beim Gehen sehr gut erkennen: Macro-F1 pro Clip 0,97 (KNN), 0,94 (Random Forest), 0,93 (SVM), 0,78 (Entscheidungsbaum) mit dem Segment-Split (E1).
-- Das Modell achtet dabei stark auf den Sensorsitz: Verdreht man die Sensoren im Test am Computer nur um 20°, fällt der Random Forest von 0,94 auf 0,37, obwohl der Gang exakt derselbe ist (E6).
-- Nur mit den Achsen-Mittelwerten sind es schon 0,89, nur mit den drehungsunabhängigen Beträgen 0,65 (E3). Im Gang steckt also echte Information, aber weniger, als die 0,94 vermuten lassen.
-- Kein einzelner Sensor reicht an alle vier heran: einzeln 0,70 bis 0,82 (rechtes Handgelenk am besten, warum haben wir nicht untersucht), zusammen 0,94 (E4).
+- Innerhalb einer Session lassen sich Personen beim Gehen sehr gut erkennen: Macro-F1 pro Clip 0,97 (KNN), 0,96 (SVM), 0,95 (Random Forest), 0,77 (Entscheidungsbaum) mit dem Segment-Split (E1).
+- Das Modell achtet dabei stark auf den Sensorsitz: Verdreht man die Sensoren im Test am Computer nur um 20°, fällt der Random Forest von 0,95 auf 0,38, obwohl der Gang exakt derselbe ist (E6).
+- Nur mit den Achsen-Mittelwerten sind es schon 0,87, nur mit den drehungsunabhängigen Beträgen 0,64 (E3). Im Gang steckt also echte Information, aber weniger, als die 0,95 vermuten lassen.
+- Kein einzelner Sensor reicht an alle vier heran: einzeln 0,70 bis 0,81 (rechtes Handgelenk am besten, warum haben wir nicht untersucht), zusammen 0,95 (E4).
 
 **35. Was zeigen der Lage-Test (E3) und der Dreh-Test (E6)?**
-- Lage-Test: „nur_mittelwerte“ (0,89) ist fast so gut wie „alle“ (0,94). Der Sensorsitz reicht fast allein zur Unterscheidung. „nur_betraege“ (0,65) zeigt, was ohne Lageinformation übrig bleibt, und liegt weit über dem Zufall (0,045).
-- Dreh-Test: Im Test wird jeder Sensor am Computer um einen festen Winkel in eine zufällige Richtung gedreht (`e6_dreh_test`). „alle“ fällt von 0,94 über 0,75 (10°) auf 0,37 (20°) und 0,10 (45°). „nur_betraege“ bleibt bei 0,65, weil sich ein Betrag beim Drehen nicht ändert.
+- Lage-Test: „nur_mittelwerte“ (0,87) ist fast so gut wie „alle“ (0,95). Der Sensorsitz reicht fast allein zur Unterscheidung. „nur_betraege“ (0,64) zeigt, was ohne Lageinformation übrig bleibt, und liegt weit über dem Zufall (0,045).
+- Dreh-Test: Im Test wird jeder Sensor am Computer um einen festen Winkel in eine zufällige Richtung gedreht (`e6_dreh_test`). „alle“ fällt von 0,95 über 0,74 (10°) auf 0,38 (20°) und 0,10 (45°). „nur_betraege“ bleibt bei 0,64, weil sich ein Betrag beim Drehen nicht ändert.
 - Der Dreh-Test ist der stärkere Beleg: Es ändert sich nur der Sitz, alles andere bleibt gleich. Aber es ist eine Rechnung am Computer, kein echtes neues Anlegen.
 
 **36. Erkennt das Modell jemanden an einem anderen Tag wieder (E5)?**
-- Zwei Personen, 39 Clips: 79 % erkannt, am selben Tag 94 %. Eine Person wurde in beide Richtungen erkannt, die andere an einem Tag gar nicht (0 von 6 Clips).
-- Der Grund war der Sitz: Ihr Sensor am Oberschenkel saß an den beiden Tagen rund 75° verschieden. Dreht man die Testdaten am Computer in die alte Lage zurück, werden 6 von 6 Clips erkannt (`e5_zurueckgedreht`). Bei der anderen Person hilft das Zurückdrehen nicht (8 statt 10 von 12 Clips), dort waren es nur rund 20°.
+- Zwei Personen, 39 Clips: 77 % erkannt, am selben Tag 94 %. Eine Person wurde in beide Richtungen erkannt, die andere an einem Tag gar nicht (0 von 6 Clips).
+- Der Grund war der Sitz: Ihr Sensor am Oberschenkel saß an den beiden Tagen rund 75° verschieden. Dreht man die Testdaten am Computer in die alte Lage zurück, werden 6 von 6 Clips erkannt (`e5_zurueckgedreht`). Bei der anderen Person waren es nur rund 20°, dort ändert das Zurückdrehen nichts. Am zweiten Tag trug die erste Person sogar einen anderen Satz Sensoren (der Kurs hatte zwei baugleiche Sätze).
 - Das Zurückdrehen ist kein fairer Test, weil man die Person dafür schon kennen muss. Und zwei Personen sind ein Hinweis, kein Beleg.
 
 **37. Was zeigt die UMAP-Karte (`umap_karte.py`), und was zeigt sie nicht?**
 - UMAP macht aus 192 Merkmalen zwei Zahlen, sodass ähnliche Fenster nah beieinander liegen. Es sieht weder Person noch Aktivität (unüberwacht), die Farben kommen erst beim Zeichnen dazu.
 - Aktivitäten bilden klare Gruppen: Von den 15 ähnlichsten Fenstern anderer Personen zeigen 97 % dieselbe Aktivität. Beim Gehen bildet fast jede Person eine eigene Insel.
-- Größe: kein gesicherter Verlauf (19 Personen, Vertausch-Test p = 0,16). Aktive Tage pro Woche: kein Verlauf (17 Personen, p = 0,93). Gewicht wurde nicht erfasst.
+- Größe: kein gesicherter Verlauf (19 Personen, Vertausch-Test p = 0,18). Aktive Tage pro Woche: kein Verlauf (17 Personen, p = 0,94). Gewicht wurde nicht erfasst.
 - Vorsicht: Die Achsen haben keine Einheit, und der Abstand zwischen weit entfernten Inseln bedeutet wenig. Darum rechnen wir die Anteile und Tests in den 192 Merkmalen nach und nicht auf der Karte.
 
 **38. Was würdet ihr als Nächstes tun?**

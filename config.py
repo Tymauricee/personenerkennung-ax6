@@ -12,7 +12,8 @@ POSITIONEN = ["left_wrist", "right_wrist", "torso", "right_thigh"]   # welche Se
 # Zeiträume, in denen ein Sensor laut Messprotokoll unbrauchbar ist (Sekunden auf der Zeitachse
 # der Label-Datei, Spalte start_s). Diese Stellen werden zu NaN, Fenster dort fallen weg.
 UNGUELTIG = [
-    ("20261117_P06_S06_SC01", "right_thigh", 656, 700),   # Sensor abgefallen, lag am Boden
+    ("20261117_P06_S06_SC01", "right_thigh", 650, 1000),  # abgefallen, danach verdreht wieder angelegt:
+                                                          # ab 650 s bis zum Ende unbrauchbar (Messgruppe)
 ]
 
 # --- Vorverarbeitung (Pipeline Abschnitt 4) -------------------------------------------
