@@ -11,7 +11,7 @@ from scipy.spatial.transform import Rotation
 
 import beispieldaten
 import config
-from experimente import drehe
+from experimente import drehe, e0_bestand
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
                      segment_folds, sitzungs_folds, zufalls_folds)
 from laden import SESSION, lade_segmente
@@ -177,3 +177,14 @@ def test_nachbarn_und_vertausch_test():
     rho, p, n = vertausch_test(verlauf, personen, groesse, n=199)
     assert n == 20 and rho > 0.9 and p < 0.01
     assert vertausch_test(rng.normal(size=(100, 3)), personen, groesse, n=199)[1] > 0.05
+
+
+def test_bestandspruefung_zaehlt_alles(daten, tmp_path):
+    """E0: Jede gelabelte Aktivität kommt genau einmal vor, und die Fenster stimmen mit info überein."""
+    ordner, _, _, _, info, _ = daten
+    e0_bestand(ordner, info, tmp_path)
+    segmente = pd.read_csv(tmp_path / "e0_segmente.csv")
+    assert not segmente.duplicated(["session", "aktivitaet", "segment_nr"]).any()
+    assert segmente.fenster.sum() == len(info)
+    assert (segmente[segmente.status == "benutzt"].fenster > 0).all()
+    assert (segmente[segmente.session.str.contains("P03")].status == "Sensor fehlt oder gesperrt").any()

@@ -1,7 +1,7 @@
 # Personenerkennung aus Bewegungsdaten
 
 **PF 1.5 Digital Health: Data Science & AI Project · Hochschule Düsseldorf**
-Team: _Name A_, _Name B_ (siehe [`CONTRIBUTIONS.md`](CONTRIBUTIONS.md))
+Team: Luan Jasari, Maurice Tay (siehe [`CONTRIBUTIONS.md`](CONTRIBUTIONS.md))
 
 **Forschungsfrage.** Lässt sich aus einem Gehen-Clip (vier MetaMotionS-Sensoren: beide Handgelenke,
 Torso, rechter Oberschenkel) erkennen, welche der bekannten Personen des Kurs-Datensatzes geht? Und wie
@@ -23,7 +23,7 @@ Der Code folgt Schritt für Schritt der Projektpipeline des Kurses.
 | Segment-Split (Gehstrecken), Block-Split, Cross-Activity, Messtage, Gap 3 s, Leakage-Prüfung | 7, 8 | `fenster.py` |
 | Merkmale: mean, std, min, max, rms, energie pro Achse und Betrag | 5 | `merkmale.py` |
 | Modelle, Clip-Entscheidung, Macro-F1 (Mittelwert ± SD über Folds) | 5, 7 | `modelle.py` |
-| Experimente E1 bis E6, Tabellen und Grafiken | 9 | `experimente.py` |
+| Bestandsprüfung E0, Experimente E1 bis E6, Tabellen und Grafiken | 3, 9 | `experimente.py` |
 | UMAP-Karte der Fenster (Aktivitäten, Personen, Größe, aktive Tage) | – | `umap_karte.py` |
 
 Alle Einstellungen (Positionen, Fensterlänge, Gap, Rand, Anzahl Clips …) stehen in [`config.py`](config.py).
@@ -44,8 +44,8 @@ jupyter lab lernen.ipynb         # der ganze Weg Schritt für Schritt, mit Kontr
 
 **Echte Daten:** den Ordner `raw_data` aus dem Kursordner nach `data/raw_data/` kopieren (ein Unterordner
 pro Session, z. B. `20261117_P03_S03_SC01/`; `data/` wird nie committet) und `python experimente.py`
-starten. Ergebnisse landen in `ergebnisse/echt/` und bleiben lokal. Erst `qualitaet.csv` und
-`protokoll.txt` ansehen, dann die Ergebnisse. Für die UMAP-Karten nach Größe und aktiven Tagen liest
+starten. Ergebnisse landen in `ergebnisse/echt/` und bleiben lokal. Zuerst `python experimente.py --e0`
+aufrufen und `qualitaet.csv`, `e0_aktivitaeten.csv` und `protokoll.txt` ansehen, dann die Experimente rechnen. Für die UMAP-Karten nach Größe und aktiven Tagen liest
 `umap_karte.py` zusätzlich `data/probanden.csv` (Spalten `person`, `groesse_cm`, `aktive_tage`; nur lokal).
 
 ## Daten
@@ -60,7 +60,8 @@ ist ein **Segment**; die Segmente sind die Grundlage unseres Splits.
 
 | | Frage | Ergebnis |
 |---|---|---|
-| E1 | Welches Modell erkennt Personen beim Gehen am besten? Mehrheits-Baseline, Entscheidungsbaum, KNN, SVM, Random Forest | `e1_modelle.png`, `e1_confusion_rf.png`, `e1_pro_person_rf.csv` |
+| E0 | Was steckt in den Daten, und was davon ist lang und vollständig genug? | `e0_aktivitaeten.csv`, `e0_segmente.csv` |
+| E1 | Welches Modell erkennt Personen beim Gehen am besten? Mehrheits-Baseline, Entscheidungsbaum, KNN, SVM, Random Forest | `e1_modelle.png`, `e1_confusion_rf.png`, `e1_pro_person_rf.csv`, `e1_vorhersagen.csv` |
 | E2 | Wie stark hängt das Ergebnis vom Split ab? Zufällige Fenster (falsch), Block ohne und mit Gap, Segment-Split, andere Aktivitäten → Gehen | `e2_splits.png` |
 | E3 | Person oder Sensorsitz? Alle Merkmale, nur Achsen-Mittelwerte, nur Beträge | `e3_merkmale.png` |
 | E4 | Welche Sensorposition verrät die Person am besten? | `e4_sensoren.png` |
@@ -70,23 +71,24 @@ ist ein **Segment**; die Segmente sind die Grundlage unseres Splits.
 Ein Beispiellauf auf den künstlichen Daten liegt in [`ergebnisse/demo/`](ergebnisse/demo/).
 **Diese Zahlen sagen nichts über echte Personenerkennung**, sie zeigen nur, dass der Code läuft.
 
-## Erste Ergebnisse (Beta-Datensatz, Stand 11.12.2026, 22 Personen)
+## Ergebnisse (Beta-Datensatz, Stand 11.12.2026, 22 Personen)
 
-- Innerhalb einer Session werden Personen beim Gehen sehr gut erkannt: Macro-F1 pro Clip 0,94 mit dem
-  Random Forest und dem Segment-Split (E1).
-- Fast so gut geht es nur mit den Achsen-Mittelwerten (0,89), also mit Sensorsitz und Haltung; mit den
-  drehungsunabhängigen Beträgen sind es 0,65 (E3).
-- Trainiert man auf anderen Aktivitäten, wird die Person beim Gehen kaum wiedererkannt (0,20, E2).
-- **Dreh-Test (E6):** Verdreht man die Sensoren im Test am Computer um 20°, fällt das Ergebnis von 0,94 auf
-  0,37, obwohl der Gang exakt derselbe ist. Mit den Beträgen bleibt es bei 0,65. Das Modell achtet also
+- **Am selben Tag (E1):** Personen werden beim Gehen sehr gut erkannt. Macro-F1 pro Clip mit dem
+  Segment-Split: KNN 0,97, SVM 0,96, Random Forest 0,95, Entscheidungsbaum 0,77. Raten ergäbe etwa 0,045.
+- **Der Test entscheidet (E2):** Mit zufällig verteilten Fenstern sind es 0,99, das ist aber Data Leakage.
+  Trainiert man nur auf anderen Aktivitäten, bleiben beim Gehen 0,20.
+- **Sitz statt Gang (E3):** Schon die Achsen-Mittelwerte allein, also Sensorsitz und Haltung, reichen für 0,87.
+  Mit den drehungsunabhängigen Beträgen sind es 0,64.
+- **Dreh-Test (E6):** Verdreht man die Sensoren im Test am Computer um 20°, fällt das Ergebnis von 0,95 auf
+  0,38, obwohl der Gang exakt derselbe ist. Mit den Beträgen bleibt es bei 0,64. Das Modell achtet also
   stark auf den Sensorsitz.
-- An einem anderen Tag (E5, zwei Personen, 39 Clips, alle vier Sensoren) erkennt das Modell 79 % der Clips,
-  am selben Tag 94 %. Eine Person wird in beide Richtungen erkannt, die andere nur in eine: Ihr
+- **Anderer Tag (E5, zwei Personen, 39 Clips, alle vier Sensoren):** Das Modell erkennt 77 % der Clips, am
+  selben Tag 94 %. Eine Person wird in beide Richtungen erkannt, die andere nur in eine: Ihr
   Oberschenkelsensor saß an den beiden Tagen rund 75° verschieden. Mit zwei Personen ist das nur ein erster
   Hinweis.
 - **UMAP-Karte:** Aktivitäten bilden klare Gruppen; von den 15 ähnlichsten Fenstern anderer Personen zeigen
   97 % dieselbe Aktivität. Beim Gehen bildet fast jede Person eine eigene Insel. Ein Verlauf nach Größe ist
-  nicht gesichert (19 Personen, p = 0,16), nach aktiven Tagen pro Woche gibt es keinen (17 Personen).
+  nicht gesichert (19 Personen, p = 0,18), nach aktiven Tagen pro Woche gibt es keinen (17 Personen).
 
 ## Wichtigste Einschränkung: das Session-Risiko
 
@@ -124,12 +126,13 @@ laden.py             Sessions finden, Labels und Sensoren lesen, Segmente aussch
 fenster.py           Clips, Fenster, Segment-Split, Block-Split, Cross-Activity, Messtage, Leakage-Prüfung
 merkmale.py          Merkmale pro Fenster
 modelle.py           Modelle, Clip-Entscheidung, Bewertung
-experimente.py       E1 bis E6
+experimente.py       Bestandsprüfung E0 und Experimente E1 bis E6
 umap_karte.py        UMAP-Karten der Fenster
 beispieldaten.py     künstliche Sessions im Format des Kurs-Datensatzes
 lernen.ipynb         Lernpfad mit Kontrollfragen
 tests/               automatische Prüfungen (laufen bei jedem Push auf GitHub)
 docs/FACHGESPRAECH.md   typische Fragen im Fachgespräch mit Kernpunkten und Code-Stellen
+docs/archiv/         Luans Erklärung zu seiner Fassung vom 8.12. (3 Sensoren, Block-Split), gilt nicht mehr
 ergebnisse/demo/     Beispiellauf auf künstlichen Daten
 ```
 
@@ -139,6 +142,11 @@ Der Code wurde mit Unterstützung des KI-Assistenten Claude (Anthropic) erstellt
 KI-Beteiligung sind in der Git-Historie mit „Co-Authored-By: Claude“ gekennzeichnet. Eine erste,
 deutlich umfangreichere Fassung liegt im Branch `archiv/framework-v1`. Die aktuelle Fassung ist auf
 die Methoden der Projektpipeline reduziert und liest das Format des Beta-Datensatzes.
+Das „ax6“ im Namen des Repositorys stammt vom zuerst geplanten Sensor (Axivity AX6). Gemessen wurde mit
+MbientLab MetaMotionS.
 
-_TODO Team: nach Rücksprache mit der Prüferin bzw. dem Prüfer ergänzen, in der dort gewünschten Form:
-wofür ihr KI genutzt habt und was ihr selbst gemacht, geprüft und entschieden habt._
+**Wofür wir KI benutzt haben:** Claude hat den Code, die Tests und die Dokumentation geschrieben, die
+Experimente gerechnet, das Poster gesetzt und uns das Projekt erklärt und abgefragt. **Was vom Team kommt:** das
+Thema, die Idee, Personen mit zwei Messtagen für Training und Test zu trennen (E5), eine
+eigene Fassung mit Bestandsprüfung (E0) und die Entscheidungen über Inhalt und Form des Posters. Wer was gemacht
+hat, steht in [`CONTRIBUTIONS.md`](CONTRIBUTIONS.md).

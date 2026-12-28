@@ -1,8 +1,10 @@
-"""Führt die Experimente E1 bis E6 aus und speichert Tabellen und Grafiken.
+"""Führt die Bestandsprüfung E0 und die Experimente E1 bis E6 aus und speichert Tabellen und Grafiken.
 
     python experimente.py          echte Daten aus config.DATEN_ORDNER -> ergebnisse/echt/
     python experimente.py --demo   künstliche Daten (vorher: python beispieldaten.py) -> ergebnisse/demo/
+    python experimente.py --e0     nur die Bestandsprüfung E0, trainiert kein Modell
 
+E0  Was steckt in den Daten, und was davon können wir benutzen?
 E1  Welches Modell erkennt Personen am besten?             (Segment-Split: Gehstrecken)
 E2  Wie stark hängt das Ergebnis vom Split ab?             (falscher Split bis Cross-Activity)
 E3  Erkennt das Modell die Person oder nur die Sensorlage? (Merkmalssätze)
@@ -26,7 +28,7 @@ from sklearn.metrics import ConfusionMatrixDisplay, classification_report, f1_sc
 import config
 from fenster import (block_folds, cross_activity_split, kleinster_abstand, schneide_fenster,
                      segment_folds, sitzungs_folds, zufalls_folds)
-from laden import lade_segmente
+from laden import finde_sessions, lade_segmente, lies_labels
 from merkmale import berechne_merkmale
 from modelle import bewerte, clip_entscheidung, erstelle_modell, zusammenfassen
 
@@ -120,11 +122,17 @@ def main():
     print(f"{len(info)} Fenster, {info.clip_id.nunique()} Clips, {info.person.nunique()} Personen "
           f"(ohne vollständige Fenster: {ohne_fenster or '-'})")
 
+    e0_bestand(ordner, info, ziel)
+    if "--e0" in sys.argv:
+        return
+
     # --- E1: Modellvergleich (Gehen, Segment-Split) ------------------------------------------
-    zeilen = []
+    zeilen, alle_vorhersagen = [], []
     for modell in config.MODELLE:
         ergebnis, vorhersagen = bewerte(modell, merkmale_g, info_g, folds_g)
         zeilen.append({"modell": modell, **zusammenfassen(ergebnis)})
+        alle_vorhersagen.append(vorhersagen.assign(
+            modell=modell, richtig=vorhersagen.wahr == vorhersagen.vorhergesagt))
         if modell == "Random Forest":
             confusion_matrix(vorhersagen, "Random Forest, Gehen, alle Folds", ziel / "e1_confusion_rf.png")
             bericht_pro_person = classification_report(vorhersagen.wahr, vorhersagen.vorhergesagt,
@@ -133,6 +141,8 @@ def main():
         print(f"E1  {modell:18s} F1 Clip {zeilen[-1]['f1_clip_mittel']:.3f}")
     e1 = pd.DataFrame(zeilen)
     e1.round(3).to_csv(ziel / "e1_modelle.csv", index=False)
+    pd.concat(alle_vorhersagen)[["modell", "fold", "clip_id", "wahr", "vorhergesagt", "richtig"]].to_csv(
+        ziel / "e1_vorhersagen.csv", index=False)              # pro Test-Clip: richtig oder falsch erkannt
     balkendiagramm(e1, "modell", "E1: Modellvergleich (Gehen, Segment-Split)", ziel / "e1_modelle.png",
                    zufall=zufall)
 
@@ -191,6 +201,37 @@ def main():
     e5_zurueckgedreht(X[gehen], info_g, kanaele, ziel)
     e6_dreh_test(X[gehen], info_g, kanaele, ziel)
     print(f"Fertig. Ergebnisse in {ziel}/")
+
+
+def e0_bestand(ordner, info, ziel):
+    """E0: Bestandsprüfung vor dem ersten Modell (Idee und erste Fassung: Luan Jasari, 10.12.2026).
+
+    Geht alle gelabelten Aktivitäten durch und schreibt auf, wie viele Fenster daraus wurden. Ohne
+    Fenster gibt es zwei Gründe: Die Strecke ist zu kurz, oder ein Sensor fehlt dort oder ist gesperrt.
+    """
+    fenster = info.groupby("segment_id").size()
+    zeilen = []
+    for _, sitzung in finde_sessions(ordner).iterrows():
+        for _, seg in lies_labels(sitzung.pfad).iterrows():
+            dauer = seg.end_s - seg.start_s
+            clip_s = (dauer - 2 * config.RAND_S) / config.N_CLIPS
+            anzahl = int(fenster.get(f"{sitzung.id}#{seg.label}{seg.segment_nr}", 0))
+            status = "benutzt" if anzahl else (
+                "zu kurz" if clip_s < config.FENSTER_S else "Sensor fehlt oder gesperrt")
+            zeilen.append({"session": sitzung.id, "person": sitzung.person, "aktivitaet": seg.label,
+                           "segment_nr": seg.segment_nr, "dauer_s": dauer, "fenster": anzahl, "status": status})
+    segmente = pd.DataFrame(zeilen)
+    segmente.round(1).to_csv(ziel / "e0_segmente.csv", index=False)
+    benutzt = segmente[segmente.status == "benutzt"]
+    tabelle = pd.DataFrame({
+        "gelabelt": segmente.groupby("aktivitaet").size(),
+        "benutzt": benutzt.groupby("aktivitaet").size(),
+        "personen": benutzt.groupby("aktivitaet").person.nunique(),
+        "fenster": benutzt.groupby("aktivitaet").fenster.sum(),
+    }).fillna(0).astype(int).sort_values("fenster", ascending=False)
+    tabelle.to_csv(ziel / "e0_aktivitaeten.csv")
+    print(f"E0  {len(segmente)} gelabelte Aktivitäten: "
+          + ", ".join(f"{n} {status}" for status, n in segmente.status.value_counts().items()))
 
 
 def e5_neuer_messtag(ordner, segmente, X, info, kanaele, ziel):
