@@ -1,8 +1,11 @@
 # Wer hat was gemacht
 
+**Luan Jasari und Maurice Tay haben beide am ganzen Projekt gearbeitet und verantworten es gemeinsam.**
+Erklären können müssen beide alles.
+
 Die Prüfungsordnung verlangt bei Gruppenprüfungen, dass die Einzelleistungen „eindeutig erkennbar,
-gekennzeichnet und separat bewertbar“ sind (§ 18d Abs. 3). Hier stehen die Beiträge, die sich mit Datum
-und Commit belegen lassen. Erklären können müssen trotzdem beide alles.
+gekennzeichnet und separat bewertbar“ sind (§ 18d Abs. 3). Darum stehen hier zusätzlich die Beiträge, die
+sich mit Datum und Commit belegen lassen.
 
 | Datum | Wer | Was und warum | Commit |
 |---|---|---|---|
