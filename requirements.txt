@@ -3,5 +3,6 @@ pandas>=2.1
 scipy>=1.11
 scikit-learn>=1.4
 matplotlib>=3.8
+umap-learn>=0.5.7,<0.7   # für umap_karte.py
 jupyterlab>=4.0      # für lernen.ipynb
 pytest>=8            # für die Tests

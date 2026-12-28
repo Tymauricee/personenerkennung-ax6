@@ -8,8 +8,8 @@ Vorschlag für die Aufteilung (anpassen, Namen eintragen):
 
 | Bereich | Verantwortlich | Inhalt |
 |---|---|---|
-| Daten und Vorverarbeitung | _Name A_ | `laden.py`: Dateien, Qualitätsbericht, Synchronisation; Trialdauern und Einheiten der echten Daten prüfen |
-| Fenster und Splits | _Name A_ | `fenster.py`: Clips, Fenster, Block-Split mit Gap, Cross-Activity, Leakage-Prüfung; E2 |
+| Daten und Vorverarbeitung | _Name A_ | `laden.py`: Sessions, Labels, Segmente ausschneiden, Qualitätsbericht; echte Daten prüfen |
+| Fenster und Splits | _Name A_ | `fenster.py`: Clips, Fenster, Segment-Split, Block-Split, Gap, Cross-Activity, Leakage-Prüfung; E2 |
 | Merkmale und Modelle | _Name B_ | `merkmale.py`, `modelle.py`: Merkmale, Modelle, Clip-Entscheidung, Bewertung; E1 |
 | Kontrollen | _Name B_ | E3 (Lage-Test), E4 (Sensorpositionen) |
 | Interpretation und Grenzen | beide | Session-Risiko, Diskussion, Poster |
