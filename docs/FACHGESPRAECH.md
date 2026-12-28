@@ -173,8 +173,9 @@ Lauf auf dem Beta-Datensatz vom 11.12.2026 (26 Sessions, `ergebnisse/echt/`, lie
 
 **36. Erkennt das Modell jemanden an einem anderen Tag wieder (E5)?**
 - Zwei Personen, 39 Clips: 77 % erkannt, am selben Tag 94 %. Eine Person wurde in beide Richtungen erkannt, die andere an einem Tag gar nicht (0 von 6 Clips).
-- Der Grund war der Sitz: Ihr Sensor am Oberschenkel saß an den beiden Tagen rund 75° verschieden. Dreht man die Testdaten am Computer in die alte Lage zurück, werden 6 von 6 Clips erkannt (`e5_zurueckgedreht`). Bei der anderen Person waren es nur rund 20°, dort ändert das Zurückdrehen nichts. Am zweiten Tag trug die erste Person sogar einen anderen Satz Sensoren (der Kurs hatte zwei baugleiche Sätze).
+- Der Grund war der Sitz: Ihr Sensor am Oberschenkel saß an den beiden Tagen rund 75° verschieden. Dreht man die Testdaten am Computer in die alte Lage zurück, werden 6 von 6 Clips erkannt (`e5_zurueckgedreht`). Bei der anderen Person waren es nur rund 20°, dort ändert das Zurückdrehen nichts.
 - Das Zurückdrehen ist kein fairer Test, weil man die Person dafür schon kennen muss. Und zwei Personen sind ein Hinweis, kein Beleg.
+- Erkennt das Modell vielleicht nur das Gerät? Kaum. Der Kurs hatte zwei baugleiche Sensorsätze: 12 Personen trugen nur Satz A, 8 nur Satz B, 2 beide. Das Gerät verrät also höchstens die Gruppe. Und wer an zwei Tagen gemessen wurde, trug am zweiten Tag den anderen Satz. (Welcher Satz in S25 bis S29 benutzt wurde, haben wir an der genauen Abtastrate der Sensoren erkannt; in allen Sitzungen davor passt sie zum Messprotokoll.)
 
 **37. Was zeigt die UMAP-Karte (`umap_karte.py`), und was zeigt sie nicht?**
 - UMAP macht aus 192 Merkmalen zwei Zahlen, sodass ähnliche Fenster nah beieinander liegen. Es sieht weder Person noch Aktivität (unüberwacht), die Farben kommen erst beim Zeichnen dazu.
